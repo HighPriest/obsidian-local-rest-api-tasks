@@ -1,15 +1,13 @@
 import { z } from "zod";
 
 import { TaskApiError } from "../taskApiError";
-import type { TaskPriority } from "../taskDto";
+import { TASK_PRIORITIES, type TaskPriority } from "../taskDto";
 
-const DATE_FIELDS = ["due", "scheduled", "start"] as const;
-export type DateField = (typeof DATE_FIELDS)[number];
+export const FILTER_DATE_FIELDS = ["due", "scheduled", "start"] as const;
+export type DateField = (typeof FILTER_DATE_FIELDS)[number];
 
 const SORT_FIELDS = ["due", "scheduled", "start", "priority", "path"] as const;
 type SortField = (typeof SORT_FIELDS)[number];
-
-const PRIORITIES = ["highest", "high", "medium", "none", "low", "lowest"] as const;
 
 const MAX_LIMIT = 1000;
 const DEFAULT_LIMIT = 100;
@@ -67,7 +65,7 @@ const taskQueryParamsSchema = z
 		path: z.string().min(1).optional(),
 		tag: trimmedCommaList.optional(),
 		text: z.string().min(1).optional(),
-		priority: commaList(z.enum(PRIORITIES)).optional(),
+		priority: commaList(z.enum(TASK_PRIORITIES)).optional(),
 		dueBefore: isoDate.optional(),
 		dueAfter: isoDate.optional(),
 		dueOn: isoDate.optional(),
@@ -78,7 +76,7 @@ const taskQueryParamsSchema = z
 		startAfter: isoDate.optional(),
 		startOn: isoDate.optional(),
 		overdue: booleanFlag.optional(),
-		hasDate: commaList(z.enum(DATE_FIELDS)).optional(),
+		hasDate: commaList(z.enum(FILTER_DATE_FIELDS)).optional(),
 		respectGlobalQuery: booleanFlag.default("true"),
 		sort: commaList(sortKey).optional(),
 		limit: z.coerce.number().int().min(1).max(MAX_LIMIT).default(DEFAULT_LIMIT),

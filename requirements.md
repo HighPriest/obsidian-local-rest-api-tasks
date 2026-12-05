@@ -209,6 +209,12 @@ Dates are `YYYY-MM-DD` or `null`.
   parameters, and `readOnlyHint`.
 - Tool descriptions say what ids look like and that ids go stale after an edit.
 - Tests call the registered callbacks directly.
+- Tools use the definition form of `addMcpTool` (API v3) and return compact JSON as one text
+  block. A `TaskApiError` becomes an `isError` result with the text `<code>: <message>`, so
+  the model can recover; any other error is thrown.
+- `tasks_list` takes typed arguments (arrays, booleans, numbers), converts them to the REST query
+  parameters (arrays joined with commas) and runs them through `parseTaskQuery`, so REST and MCP
+  share one set of filter rules.
 
 ## Task 5: Line writer with conflict detection, and toggle
 

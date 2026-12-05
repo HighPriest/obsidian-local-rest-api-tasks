@@ -1,6 +1,7 @@
 import { App, Notice, type PluginManifest } from "obsidian";
 
 import LocalRestApiTasksPlugin, { HOST_LOADED_EVENT } from "./main";
+import { LIST_TASKS_TOOL } from "./mcp";
 import { TASKS_PATH } from "./routes";
 import { FakeHost } from "./testing/fakeHost";
 
@@ -24,13 +25,14 @@ function setUp(): { app: App; host: FakeHost; plugin: LocalRestApiTasksPlugin } 
 }
 
 describe("the plugin's lifecycle", () => {
-	test("registers its routes when the host is already loaded", async () => {
+	test("registers its routes and MCP tools when the host is already loaded", async () => {
 		const { host, plugin } = setUp();
 		host.install();
 
 		await plugin.onload();
 
 		expect(host.routePaths).toContain(TASKS_PATH);
+		expect(host.tools.map((tool) => tool.name)).toContain(LIST_TASKS_TOOL);
 	});
 
 	test("waits for the host when the host loads later", async () => {

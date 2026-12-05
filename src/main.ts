@@ -6,6 +6,8 @@ import {
 	type LocalRestApiPublicApi,
 } from "obsidian-local-rest-api";
 
+import type { ExtensionContext } from "./context";
+import { registerMcp } from "./mcp";
 import { registerRoutes } from "./routes";
 import { TasksSource } from "./tasksSource";
 
@@ -37,11 +39,14 @@ export default class LocalRestApiTasksPlugin extends Plugin {
 		const api = this.findApi();
 		if (!api) return;
 		this.api = api;
-		registerRoutes(api, {
+
+		const context: ExtensionContext = {
 			app: this.app,
 			tasksSource: new TasksSource(this.app),
 			today: () => formatLocalDate(new Date()),
-		});
+		};
+		registerRoutes(api, context);
+		registerMcp(api, context);
 	}
 
 	private unregisterExtension(): void {

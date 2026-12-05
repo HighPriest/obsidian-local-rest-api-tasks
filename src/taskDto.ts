@@ -1,7 +1,9 @@
 import { encodeTaskId } from "./taskId";
 import type { TasksPluginDate, TasksPluginTask } from "./tasksSource";
 
-export type TaskPriority = "highest" | "high" | "medium" | "none" | "low" | "lowest";
+export const TASK_PRIORITIES = ["highest", "high", "medium", "none", "low", "lowest"] as const;
+
+export type TaskPriority = (typeof TASK_PRIORITIES)[number];
 
 export interface TaskStatusDto {
 	symbol: string;

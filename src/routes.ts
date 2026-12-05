@@ -3,8 +3,7 @@ import type { LocalRestApiPublicApi, VaultSubresourceRequest } from "obsidian-lo
 
 import type { ExtensionContext } from "./context";
 import { getTask, listNoteTasks, listStatuses, listTasks } from "./readTasks";
-import { TaskApiError } from "./taskApiError";
-import { TasksUnavailableError } from "./tasksSource";
+import { asTaskApiError } from "./taskApiError";
 
 export const TASKS_PATH = "/tasks/";
 export const STATUSES_PATH = "/tasks/statuses/";
@@ -36,11 +35,8 @@ function respondWith(produce: (request: Request) => unknown): RequestHandler {
 }
 
 function sendError(error: unknown, response: Response, next: NextFunction): void {
-	const apiError =
-		error instanceof TasksUnavailableError
-			? new TaskApiError(503, "tasks_unavailable", error.message)
-			: error;
-	if (!(apiError instanceof TaskApiError)) {
+	const apiError = asTaskApiError(error);
+	if (!apiError) {
 		next(error);
 		return;
 	}
