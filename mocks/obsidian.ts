@@ -29,7 +29,32 @@ export class Events {
 
 export class Workspace extends Events {}
 
+export class TFile {
+	path: string;
+
+	constructor(path: string) {
+		this.path = path;
+	}
+}
+
+export class Vault {
+	files: TFile[] = [];
+
+	getFiles(): TFile[] {
+		return this.files;
+	}
+
+	addNote(path: string): void {
+		this.files.push(new TFile(path));
+	}
+
+	getFileByPath(path: string): TFile | null {
+		return this.files.find((file) => file.path === path) ?? null;
+	}
+}
+
 export class App {
+	vault = new Vault();
 	workspace = new Workspace();
 	plugins = {
 		enabledPlugins: new Set<string>(),

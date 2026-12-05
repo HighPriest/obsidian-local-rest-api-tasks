@@ -15,6 +15,7 @@ import type {
 	McpToolDefinition,
 	OpenApiDescription,
 	StreamableEventDefinition,
+	VaultSubresourceRequest,
 } from "obsidian-local-rest-api";
 import type { z } from "zod";
 
@@ -56,6 +57,9 @@ export class FakeHost {
 			}
 			next();
 		});
+		this.server.use("/vault", (request, response, next) =>
+			this.dispatchSubresource(request, response, next),
+		);
 		this.server.use(this.router);
 	}
 
@@ -94,6 +98,31 @@ export class FakeHost {
 				this.unregisterCalls += 1;
 			},
 		};
+	}
+
+	private dispatchSubresource(
+		request: express.Request,
+		response: express.Response,
+		next: express.NextFunction,
+	): void {
+		for (const file of this.app.vault.getFiles()) {
+			for (const [name, router] of this.subresources) {
+				const prefix = `/${encodeURI(file.path)}/${name}`;
+				if (request.path !== prefix && !request.path.startsWith(`${prefix}/`)) continue;
+
+				const remainder = request.path.slice(prefix.length);
+				const subresourceRequest = request as VaultSubresourceRequest;
+				subresourceRequest.vaultFile = file;
+				subresourceRequest.vaultSubresourceSegments = remainder
+					.split("/")
+					.filter((segment) => segment !== "")
+					.map((segment) => decodeURIComponent(segment));
+				request.url = remainder === "" ? "/" : remainder;
+				router(request, response, next);
+				return;
+			}
+		}
+		next();
 	}
 
 	private recordMcpTool(

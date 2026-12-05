@@ -7,6 +7,7 @@ import {
 } from "obsidian-local-rest-api";
 
 import { registerRoutes } from "./routes";
+import { TasksSource } from "./tasksSource";
 
 export const REQUIRED_API_VERSION = 3;
 
@@ -36,7 +37,11 @@ export default class LocalRestApiTasksPlugin extends Plugin {
 		const api = this.findApi();
 		if (!api) return;
 		this.api = api;
-		registerRoutes(api);
+		registerRoutes(api, {
+			app: this.app,
+			tasksSource: new TasksSource(this.app),
+			today: () => formatLocalDate(new Date()),
+		});
 	}
 
 	private unregisterExtension(): void {
@@ -56,4 +61,10 @@ export default class LocalRestApiTasksPlugin extends Plugin {
 			return undefined;
 		}
 	}
+}
+
+function formatLocalDate(date: Date): string {
+	const month = String(date.getMonth() + 1).padStart(2, "0");
+	const day = String(date.getDate()).padStart(2, "0");
+	return `${date.getFullYear()}-${month}-${day}`;
 }

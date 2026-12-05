@@ -1,28 +1,234 @@
 import { App } from "obsidian";
 import request from "supertest";
 
-import { HEALTH_PATH, registerRoutes } from "./routes";
+import type { ExtensionContext } from "./context";
+import { registerRoutes, STATUSES_PATH, TASKS_PATH } from "./routes";
+import { encodeTaskId } from "./taskId";
+import { TasksSource, type TasksPluginTask } from "./tasksSource";
 import { API_KEY, FakeHost } from "./testing/fakeHost";
+import { FakeTasksPlugin, makeTask } from "./testing/fakeTasksPlugin";
+import { addNote } from "./testing/mockVault";
 
-function setUp(): FakeHost {
-	const host = new FakeHost(new App());
-	registerRoutes(host.api);
-	return host;
+const TODAY = "2026-12-05";
+
+interface TestSetup {
+	host: FakeHost;
+	tasksPlugin: FakeTasksPlugin;
 }
 
-describe("GET /tasks/health/", () => {
-	test("answers ok", async () => {
-		const response = await request(setUp().server)
-			.get(HEALTH_PATH)
-			.set("Authorization", `Bearer ${API_KEY}`);
+function setUp(tasks: TasksPluginTask[] = [], notePaths = ["Inbox.md"]): TestSetup {
+	const app = new App();
+	notePaths.forEach((path) => addNote(app, path));
+	const tasksPlugin = new FakeTasksPlugin();
+	tasksPlugin.tasks = tasks;
+	tasksPlugin.install(app);
+
+	const host = new FakeHost(app);
+	const context: ExtensionContext = {
+		app,
+		tasksSource: new TasksSource(app),
+		today: () => TODAY,
+	};
+	registerRoutes(host.api, context);
+	return { host, tasksPlugin };
+}
+
+function get(host: FakeHost, path: string): request.Test {
+	return request(host.server).get(path).set("Authorization", `Bearer ${API_KEY}`);
+}
+
+function taskAt(path: string, lineNumber: number, overrides: Partial<TasksPluginTask> = {}) {
+	return makeTask({ taskLocation: { path, lineNumber, precedingHeader: null }, ...overrides });
+}
+
+function taskPath(id: string): string {
+	return `/tasks/${encodeURIComponent(id)}/`;
+}
+
+describe("GET /tasks/", () => {
+	test("lists tasks with paging details", async () => {
+		const { host } = setUp([taskAt("Inbox.md", 2), taskAt("Inbox.md", 0)]);
+
+		const response = await get(host, TASKS_PATH);
 
 		expect(response.status).toBe(200);
-		expect(response.body).toEqual({ ok: true });
+		expect(response.body).toMatchObject({
+			total: 2,
+			offset: 0,
+			limit: 100,
+			ignoredGlobalQuery: [],
+		});
+		expect(response.body.tasks.map((task: { line: number }) => task.line)).toEqual([1, 3]);
+	});
+
+	test("applies the Tasks global query unless asked not to", async () => {
+		const { host, tasksPlugin } = setUp([
+			taskAt("Inbox.md", 0),
+			taskAt("Templates/Daily.md", 0),
+		]);
+		tasksPlugin.data = { globalQuery: "path does not include Templates/" };
+
+		const filtered = await get(host, TASKS_PATH);
+		const unfiltered = await get(host, `${TASKS_PATH}?respectGlobalQuery=false`);
+
+		expect(filtered.body.total).toBe(1);
+		expect(unfiltered.body.total).toBe(2);
+	});
+
+	test("answers 400 for an invalid query", async () => {
+		const { host } = setUp();
+
+		const response = await get(host, `${TASKS_PATH}?dueBefore=tomorrow`);
+
+		expect(response.status).toBe(400);
+		expect(response.body).toEqual({ error: "invalid_query", message: expect.any(String) });
+	});
+
+	test("answers 503 with Retry-After while the Tasks cache is cold", async () => {
+		const { host, tasksPlugin } = setUp();
+		tasksPlugin.cacheState = "Cold";
+
+		const response = await get(host, TASKS_PATH);
+
+		expect(response.status).toBe(503);
+		expect(response.headers["retry-after"]).toBe("5");
+		expect(response.body.error).toBe("tasks_cache_cold");
+	});
+
+	test("answers 503 when the Tasks plugin is not loaded", async () => {
+		const app = new App();
+		const host = new FakeHost(app);
+		registerRoutes(host.api, { app, tasksSource: new TasksSource(app), today: () => TODAY });
+
+		const response = await get(host, TASKS_PATH);
+
+		expect(response.status).toBe(503);
+		expect(response.body.error).toBe("tasks_unavailable");
 	});
 
 	test("requires the API key", async () => {
-		const response = await request(setUp().server).get(HEALTH_PATH);
+		const { host } = setUp();
+
+		const response = await request(host.server).get(TASKS_PATH);
 
 		expect(response.status).toBe(401);
+	});
+});
+
+describe("GET /tasks/statuses/", () => {
+	test("lists the configured statuses, even while the cache is cold", async () => {
+		const { host, tasksPlugin } = setUp();
+		tasksPlugin.cacheState = "Cold";
+
+		const response = await get(host, STATUSES_PATH);
+
+		expect(response.status).toBe(200);
+		expect(response.body.statuses).toContainEqual({
+			symbol: " ",
+			name: "Todo",
+			type: "TODO",
+			nextSymbol: "x",
+		});
+	});
+});
+
+describe("GET /tasks/{id}/", () => {
+	test("returns the task with its parent and child tasks", async () => {
+		const parent = taskAt("Inbox.md", 0, { originalMarkdown: "- [ ] Parent" });
+		const child = taskAt("Inbox.md", 1, {
+			originalMarkdown: "  - [ ] Child",
+			findClosestParentTask: () => parent,
+		});
+		const grandchild = taskAt("Inbox.md", 2, { originalMarkdown: "    - [ ] Grandchild" });
+		child.children = [grandchild, { isTask: false }];
+		const { host } = setUp([parent, child, grandchild]);
+
+		const response = await get(host, taskPath(encodeTaskId("Inbox.md", 2, "  - [ ] Child")));
+
+		expect(response.status).toBe(200);
+		expect(response.body).toMatchObject({ line: 2, raw: "  - [ ] Child" });
+		expect(response.body.parentTask).toMatchObject({ line: 1, raw: "- [ ] Parent" });
+		expect(response.body.childTasks).toEqual([expect.objectContaining({ line: 3 })]);
+	});
+
+	test("finds a task by its Tasks id", async () => {
+		const { host } = setUp([taskAt("Inbox.md", 4, { id: "abc123" })]);
+
+		const response = await get(host, taskPath("abc123"));
+
+		expect(response.status).toBe(200);
+		expect(response.body).toMatchObject({ line: 5, taskId: "abc123" });
+	});
+
+	test("finds a task whose line moved but whose text is unchanged", async () => {
+		const { host } = setUp([taskAt("Inbox.md", 7, { originalMarkdown: "- [ ] Moved" })]);
+
+		const response = await get(host, taskPath(encodeTaskId("Inbox.md", 3, "- [ ] Moved")));
+
+		expect(response.status).toBe(200);
+		expect(response.body.line).toBe(8);
+	});
+
+	test("answers 409 when the task's text changed", async () => {
+		const { host } = setUp([taskAt("Inbox.md", 0, { originalMarkdown: "- [x] Buy milk" })]);
+
+		const response = await get(host, taskPath(encodeTaskId("Inbox.md", 1, "- [ ] Buy milk")));
+
+		expect(response.status).toBe(409);
+		expect(response.body.error).toBe("stale_task_id");
+	});
+
+	test("answers 404 when the note no longer exists", async () => {
+		const { host } = setUp([], []);
+
+		const response = await get(host, taskPath(encodeTaskId("Gone.md", 1, "- [ ] x")));
+
+		expect(response.status).toBe(404);
+		expect(response.body.error).toBe("note_not_found");
+	});
+
+	test("answers 404 for an unknown Tasks id", async () => {
+		const { host } = setUp([taskAt("Inbox.md", 0)]);
+
+		const response = await get(host, taskPath("missing"));
+
+		expect(response.status).toBe(404);
+		expect(response.body.error).toBe("task_not_found");
+	});
+
+	test("answers 409 when two tasks share a Tasks id", async () => {
+		const { host } = setUp([
+			taskAt("Inbox.md", 0, { id: "dup" }),
+			taskAt("Inbox.md", 1, { id: "dup" }),
+		]);
+
+		const response = await get(host, taskPath("dup"));
+
+		expect(response.status).toBe(409);
+		expect(response.body.error).toBe("ambiguous_task_id");
+	});
+
+	test("answers 400 for a malformed id", async () => {
+		const { host } = setUp();
+
+		const response = await get(host, taskPath("not a valid id"));
+
+		expect(response.status).toBe(400);
+		expect(response.body.error).toBe("invalid_task_id");
+	});
+});
+
+describe("GET /vault/{path}/tasks/", () => {
+	test("lists the tasks of one note in line order", async () => {
+		const { host } = setUp(
+			[taskAt("Work/Q4 Plan.md", 9), taskAt("Inbox.md", 0), taskAt("Work/Q4 Plan.md", 2)],
+			["Inbox.md", "Work/Q4 Plan.md"],
+		);
+
+		const response = await get(host, `/vault/${encodeURI("Work/Q4 Plan.md")}/tasks/`);
+
+		expect(response.status).toBe(200);
+		expect(response.body.path).toBe("Work/Q4 Plan.md");
+		expect(response.body.tasks.map((task: { line: number }) => task.line)).toEqual([3, 10]);
 	});
 });

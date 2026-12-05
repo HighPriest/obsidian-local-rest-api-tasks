@@ -22,7 +22,11 @@ export interface TasksPluginStatus {
 	nextStatusSymbol: string;
 }
 
-export interface TasksPluginTask {
+export interface TasksPluginListItem {
+	isTask: boolean;
+}
+
+export interface TasksPluginTask extends TasksPluginListItem {
 	status: TasksPluginStatus;
 	description: string;
 	tags: string[];
@@ -40,6 +44,8 @@ export interface TasksPluginTask {
 	blockLink: string;
 	originalMarkdown: string;
 	taskLocation: { path: string; lineNumber: number; precedingHeader: string | null };
+	children: TasksPluginListItem[];
+	findClosestParentTask(): TasksPluginTask | null;
 }
 
 export interface ConfiguredStatus {
@@ -77,6 +83,8 @@ const statusConfigurationSchema = z.object({
 	nextStatusSymbol: z.string(),
 });
 
+const globalQuerySettingsSchema = z.object({ globalQuery: z.string() });
+
 const statusSettingsSchema = z.object({
 	statusSettings: z.object({
 		coreStatuses: z.array(statusConfigurationSchema).default([]),
@@ -111,6 +119,11 @@ export class TasksSource {
 		return configured.length > 0 ? configured : DEFAULT_STATUSES;
 	}
 
+	async globalQuery(): Promise<string> {
+		const settings = globalQuerySettingsSchema.safeParse(await this.getPlugin().loadData());
+		return settings.success ? settings.data.globalQuery : "";
+	}
+
 	toggle(lineText: string, path: string): string {
 		return this.getPlugin().apiV1.executeToggleTaskDoneCommand(lineText, path);
 	}
@@ -125,6 +138,10 @@ export class TasksSource {
 		const candidate = this.app.plugins.plugins[TASKS_PLUGIN_ID];
 		return isTasksPlugin(candidate) ? candidate : null;
 	}
+}
+
+export function isTasksPluginTask(item: TasksPluginListItem): item is TasksPluginTask {
+	return item.isTask;
 }
 
 function isTasksPlugin(candidate: unknown): candidate is TasksPlugin {

@@ -48,6 +48,7 @@ Before marking any task complete, the following must pass in the repo root:
 - `npm run typecheck`: no type errors
 - `npm test`: all tests pass
 - `npm run build`: build succeeds
+- `npm run format:check`: Prettier reports no changes (run `npm run format` to fix)
 
 From Task 1 on, also:
 
@@ -61,14 +62,17 @@ Task 9 adds the manual checks listed in its section.
 
 ```
 src/
-  main.ts            lifecycle: wait for host + Tasks, getAPI(app, manifest, 4), unregister on unload
-  tasksSource.ts     wraps the Tasks plugin: getTasks(), getState(), statuses, toggle
+  main.ts            lifecycle: wait for the host, getAPI(), unregister on unload
+  context.ts         what routes and MCP tools receive: app, tasksSource, today()
+  tasksSource.ts     wraps the Tasks plugin: getTasks(), getState(), statuses, global query, toggle
   taskDto.ts         maps an internal Task to the stable JSON shape
   taskId.ts          encodes and decodes task ids
-  filters.ts         query params → predicate + sort + paging
+  taskApiError.ts    error carrying HTTP status, error code and optional Retry-After
+  taskQuery/         list query: parseTaskQuery, matchTask, compareTasks, globalQuery, selectTasks
+  readTasks.ts       list/get/statuses/note tasks, used by routes and MCP
   serializer.ts      builds emoji-format task lines
   writer.ts          line-level edits through app.vault.process(), with conflict checks
-  service.ts         list/get/create/update/toggle/delete, used by routes and MCP
+  writeTasks.ts      create/update/toggle/delete, used by routes and MCP
   routes.ts          REST
   mcp.ts             MCP tools
   openapi.ts         OpenAPI description
@@ -189,7 +193,12 @@ Dates are `YYYY-MM-DD` or `null`.
   response as `ignoredGlobalQuery`.
 - `sort` (`due`, `scheduled`, `priority`, `path`, comma list, `-` prefix for descending),
   `limit` (default 100, max 1000), `offset`. Response: `{ total, offset, limit, tasks }`.
-- `GET /tasks/{id}`: 404 if the file is gone, 409 if the hash is stale, plus context.
+- `GET /tasks/{id}`: 400 for a malformed id, 404 if the note is gone or a Tasks id is unknown,
+  409 if two tasks share a Tasks id. A location id whose line no longer hashes to its `hash8` still
+  resolves when exactly one task in the same note has that hash (the line moved); otherwise 409
+  `stale_task_id`. The response adds `parentTask` (closest parent task or null) and `childTasks`.
+- `ignoredGlobalQuery` is always present (empty when nothing was ignored or the global query was
+  not applied).
 - `GET /tasks/statuses`, `GET /vault/{path}/tasks/`.
 - Cold cache or missing Tasks → 503.
 - supertest tests against an express app with the mocked handle.

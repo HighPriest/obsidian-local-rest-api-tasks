@@ -5,8 +5,7 @@ export interface TaskLocation {
 }
 
 export type TaskKey =
-	| { kind: "location"; location: TaskLocation }
-	| { kind: "tasksId"; tasksId: string };
+	{ kind: "location"; location: TaskLocation } | { kind: "tasksId"; tasksId: string };
 
 const ID_SEPARATOR = ":";
 const TASKS_ID_PATTERN = /^[A-Za-z0-9_-]+$/;

@@ -46,6 +46,9 @@ export function makeTask(overrides: Partial<TasksPluginTask> = {}): TasksPluginT
 		blockLink: "",
 		originalMarkdown: "- [ ] Buy milk",
 		taskLocation: { path: "Inbox.md", lineNumber: 0, precedingHeader: null },
+		isTask: true,
+		children: [],
+		findClosestParentTask: () => null,
 		...overrides,
 	};
 }

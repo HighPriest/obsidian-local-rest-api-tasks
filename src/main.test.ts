@@ -1,7 +1,7 @@
 import { App, Notice, type PluginManifest } from "obsidian";
 
 import LocalRestApiTasksPlugin, { HOST_LOADED_EVENT } from "./main";
-import { HEALTH_PATH } from "./routes";
+import { TASKS_PATH } from "./routes";
 import { FakeHost } from "./testing/fakeHost";
 
 const MANIFEST: PluginManifest = {
@@ -30,7 +30,7 @@ describe("the plugin's lifecycle", () => {
 
 		await plugin.onload();
 
-		expect(host.routePaths).toEqual([HEALTH_PATH]);
+		expect(host.routePaths).toContain(TASKS_PATH);
 	});
 
 	test("waits for the host when the host loads later", async () => {
@@ -42,7 +42,7 @@ describe("the plugin's lifecycle", () => {
 		host.install();
 		app.workspace.trigger(HOST_LOADED_EVENT);
 
-		expect(host.routePaths).toEqual([HEALTH_PATH]);
+		expect(host.routePaths).toContain(TASKS_PATH);
 	});
 
 	test("unregisters before registering again when the host reloads", async () => {
@@ -74,8 +74,6 @@ describe("the plugin's lifecycle", () => {
 		await plugin.onload();
 
 		expect(host.routePaths).toEqual([]);
-		expect(shownNotices()).toEqual([
-			expect.stringContaining("needs extension API version 3"),
-		]);
+		expect(shownNotices()).toEqual([expect.stringContaining("needs extension API version 3")]);
 	});
 });
