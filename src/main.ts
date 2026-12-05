@@ -57,14 +57,3 @@ export default class LocalRestApiTasksPlugin extends Plugin {
 		}
 	}
 }
-
-declare module "obsidian" {
-	interface App {
-		plugins: {
-			enabledPlugins: Set<string>;
-		};
-	}
-	interface Workspace {
-		on(name: typeof HOST_LOADED_EVENT, callback: () => void, ctx?: unknown): EventRef;
-	}
-}

@@ -61,8 +61,7 @@ export class FakeHost {
 
 	install(): void {
 		this.app.plugins.enabledPlugins.add(HOST_PLUGIN_ID);
-		const registry = this.app.plugins as unknown as { plugins: Record<string, unknown> };
-		registry.plugins[HOST_PLUGIN_ID] = { getPublicApi: () => this.api };
+		this.app.plugins.plugins[HOST_PLUGIN_ID] = { getPublicApi: () => this.api };
 	}
 
 	get api(): LocalRestApiPublicApi {

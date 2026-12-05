@@ -1,0 +1,79 @@
+import { encodeTaskId } from "./taskId";
+import type { TasksPluginDate, TasksPluginTask } from "./tasksSource";
+
+export type TaskPriority = "highest" | "high" | "medium" | "none" | "low" | "lowest";
+
+export interface TaskStatusDto {
+	symbol: string;
+	name: string;
+	type: string;
+}
+
+export interface TaskDatesDto {
+	due: string | null;
+	scheduled: string | null;
+	start: string | null;
+	created: string | null;
+	done: string | null;
+	cancelled: string | null;
+}
+
+export interface TaskDto {
+	id: string;
+	path: string;
+	line: number;
+	status: TaskStatusDto;
+	description: string;
+	tags: string[];
+	priority: TaskPriority;
+	dates: TaskDatesDto;
+	recurrence: string | null;
+	onCompletion: string | null;
+	taskId: string | null;
+	dependsOn: string[];
+	blockLink: string | null;
+	heading: string | null;
+	raw: string;
+}
+
+const PRIORITY_BY_TASKS_CODE: Record<string, TaskPriority> = {
+	"0": "highest",
+	"1": "high",
+	"2": "medium",
+	"3": "none",
+	"4": "low",
+	"5": "lowest",
+};
+
+export function toTaskDto(task: TasksPluginTask): TaskDto {
+	const { path, lineNumber, precedingHeader } = task.taskLocation;
+	const line = lineNumber + 1;
+	return {
+		id: encodeTaskId(path, line, task.originalMarkdown),
+		path,
+		line,
+		status: { symbol: task.status.symbol, name: task.status.name, type: task.status.type },
+		description: task.description,
+		tags: [...task.tags],
+		priority: PRIORITY_BY_TASKS_CODE[task.priority] ?? "none",
+		dates: {
+			due: formatDate(task.dueDate),
+			scheduled: formatDate(task.scheduledDate),
+			start: formatDate(task.startDate),
+			created: formatDate(task.createdDate),
+			done: formatDate(task.doneDate),
+			cancelled: formatDate(task.cancelledDate),
+		},
+		recurrence: task.recurrence?.toText() ?? null,
+		onCompletion: task.onCompletion || null,
+		taskId: task.id || null,
+		dependsOn: [...task.dependsOn],
+		blockLink: task.blockLink.trim() || null,
+		heading: precedingHeader,
+		raw: task.originalMarkdown,
+	};
+}
+
+function formatDate(date: TasksPluginDate | null): string | null {
+	return date?.format("YYYY-MM-DD") ?? null;
+}

@@ -78,9 +78,13 @@ scripts/
 
 ### Task id
 
-`base64url(path) + ":" + line + ":" + hash8`, where `hash8` is the first 8 hex chars of a hash of
-the original line text. A stale id is detected when the hash no longer matches. Tasks with a
-Tasks `🆔` field can also be looked up with `id=🆔value` (query or path form defined in Task 2).
+`base64url(path) + ":" + line + ":" + hash8`, where `hash8` is the 8 hex chars of a 32-bit FNV-1a
+hash of the original line text. A stale id is detected when the hash no longer matches.
+Anywhere a task id is accepted, a Tasks `🆔` value (`[A-Za-z0-9_-]+`, never containing `:`) is
+accepted too and looked up by that field.
+
+`line` is 1-based everywhere in this API. The Tasks plugin's `lineNumber` is 0-based; the adapter
+converts.
 
 ### Task JSON shape
 
@@ -96,8 +100,10 @@ Tasks `🆔` field can also be looked up with `id=🆔value` (query or path form
   "dates": { "due": "2026-12-06", "scheduled": null, "start": null,
              "created": null, "done": null, "cancelled": null },
   "recurrence": "every week",
+  "onCompletion": null,
   "taskId": "abc123",
   "dependsOn": [],
+  "blockLink": null,
   "heading": "Tasks",
   "raw": "- [ ] Buy milk #errand 📅 2026-12-06"
 }
@@ -164,7 +170,10 @@ Dates are `YYYY-MM-DD` or `null`.
   Expose `state()` (`unavailable` | `cold` | `warm`), `tasks()`, `statuses()`, and
   `toggle(line, path)` via `apiV1`. Detect each needed member, and report `unavailable` if any
   is missing.
-- Also re-register (or refresh) when Tasks loads after this plugin.
+- The adapter looks the Tasks plugin up on every call, so a Tasks plugin that loads (or reloads)
+  after this one is picked up without re-registering anything.
+- `statuses()` reads `statusSettings` from the Tasks plugin's `loadData()` (core + custom), and
+  falls back to Tasks' default Todo/Done pair when the settings hold none.
 - `taskDto.ts`: map the internal task object to the JSON shape above. Dates as `YYYY-MM-DD`.
   Priority as `highest|high|medium|none|low|lowest`.
 - `taskId.ts`: encode and decode, round-trip tested, paths with unicode, spaces and `/` included.
