@@ -4,10 +4,12 @@ import type { LocalRestApiPublicApi, VaultSubresourceRequest } from "obsidian-lo
 import type { ExtensionContext } from "./context";
 import { getTask, listNoteTasks, listStatuses, listTasks } from "./readTasks";
 import { asTaskApiError } from "./taskApiError";
+import { toggleTask } from "./writeTasks";
 
 export const TASKS_PATH = "/tasks/";
 export const STATUSES_PATH = "/tasks/statuses/";
 export const TASK_PATH = "/tasks/:id/";
+export const TOGGLE_TASK_PATH = "/tasks/:id/toggle/";
 export const NOTE_TASKS_SUBRESOURCE = "tasks";
 
 export function registerRoutes(api: LocalRestApiPublicApi, context: ExtensionContext): void {
@@ -15,6 +17,9 @@ export function registerRoutes(api: LocalRestApiPublicApi, context: ExtensionCon
 	// Registered before TASK_PATH, which would otherwise read "statuses" as a task id.
 	api.addRoute(STATUSES_PATH).get(respondWith(() => listStatuses(context)));
 	api.addRoute(TASK_PATH).get(respondWith((request) => getTask(context, request.params.id)));
+	api.addRoute(TOGGLE_TASK_PATH).post(
+		respondWith((request) => toggleTask(context, request.params.id)),
+	);
 
 	api.addVaultSubresource(NOTE_TASKS_SUBRESOURCE).get(
 		"/",

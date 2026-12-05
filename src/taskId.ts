@@ -32,8 +32,10 @@ export function parseTaskKey(key: string): TaskKey | null {
 }
 
 export function hashLine(lineText: string): string {
+	// The Tasks plugin splits notes on "\n" alone, so lines of CRLF notes keep their "\r".
+	const content = lineText.endsWith("\r") ? lineText.slice(0, -1) : lineText;
 	let hash = FNV_OFFSET_BASIS;
-	for (const byte of new TextEncoder().encode(lineText)) {
+	for (const byte of new TextEncoder().encode(content)) {
 		hash = Math.imul(hash ^ byte, FNV_PRIME) >>> 0;
 	}
 	return hash.toString(16).padStart(8, "0");

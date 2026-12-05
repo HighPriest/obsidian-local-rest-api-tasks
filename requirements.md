@@ -69,9 +69,11 @@ src/
   taskId.ts          encodes and decodes task ids
   taskApiError.ts    error carrying HTTP status, error code and optional Retry-After
   taskQuery/         list query: parseTaskQuery, matchTask, compareTasks, globalQuery, selectTasks
+  resolveTask.ts     readiness checks and task/note lookups shared by reads and writes
   readTasks.ts       list/get/statuses/note tasks, used by routes and MCP
   serializer.ts      builds emoji-format task lines
-  writer.ts          line-level edits through app.vault.process(), with conflict checks
+  writer.ts          pure line functions: locate a task line by hash, read it, replace it
+  waitForCachedTasks.ts  waits (≤ 2 s) for the Tasks cache to index lines just written
   writeTasks.ts      create/update/toggle/delete, used by routes and MCP
   routes.ts          REST
   mcp.ts             MCP tools
@@ -224,6 +226,17 @@ Dates are `YYYY-MM-DD` or `null`.
   task returns both the completed and the new task.
 - Tests: moved line found by text, duplicate text → 409, deleted line → 409, recurrence
   producing two lines, CRLF files kept as CRLF.
+- `hashLine` ignores a trailing ``: the Tasks plugin splits notes on `
+` alone, so its
+  `originalMarkdown` keeps the `` of CRLF notes, while the writer compares line content.
+- Only the located task line is ever passed to Tasks' toggle command, which would otherwise turn a
+  plain line into a task. Its result has 0 lines (`🏁 delete`), 1 line, or 2 (recurrence),
+  joined with `
+`; each new line keeps the replaced line's line break.
+- The Tasks cache re-indexes after the write, so a write responds with
+  `{ written: [{ id, line, raw }], tasks: TaskDto[] }`: `written` always lists the new lines with
+  fresh ids; `tasks` holds their full JSON once the cache has indexed them, waiting up to 2 s, and
+  may be shorter if it has not.
 
 ## Task 6: Create, update and delete routes
 

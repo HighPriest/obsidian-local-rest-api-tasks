@@ -37,19 +37,38 @@ export class TFile {
 	}
 }
 
+type NoteWriteListener = (path: string, content: string) => void;
+
 export class Vault {
-	files: TFile[] = [];
+	private contents = new Map<TFile, string>();
+	private writeListeners: NoteWriteListener[] = [];
 
 	getFiles(): TFile[] {
-		return this.files;
-	}
-
-	addNote(path: string): void {
-		this.files.push(new TFile(path));
+		return [...this.contents.keys()];
 	}
 
 	getFileByPath(path: string): TFile | null {
-		return this.files.find((file) => file.path === path) ?? null;
+		return this.getFiles().find((file) => file.path === path) ?? null;
+	}
+
+	async process(file: TFile, transform: (content: string) => string): Promise<string> {
+		const content = transform(this.contents.get(file) ?? "");
+		this.contents.set(file, content);
+		this.writeListeners.forEach((listener) => listener(file.path, content));
+		return content;
+	}
+
+	addNote(path: string, content: string): void {
+		this.contents.set(new TFile(path), content);
+	}
+
+	readNote(path: string): string | undefined {
+		const file = this.getFileByPath(path);
+		return file ? this.contents.get(file) : undefined;
+	}
+
+	onNoteWrite(listener: NoteWriteListener): void {
+		this.writeListeners.push(listener);
 	}
 }
 

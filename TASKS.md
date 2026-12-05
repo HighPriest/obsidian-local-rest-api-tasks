@@ -2,7 +2,7 @@
 - [x] Task 2: Tasks source adapter, task DTO and task ids
 - [x] Task 3: Filters and read routes (list, get, statuses, vault subresource)
 - [x] Task 4: Read-only MCP tools
-- [ ] Task 5: Line writer with conflict detection, and toggle
+- [x] Task 5: Line writer with conflict detection, and toggle
 - [ ] Task 6: Create, update and delete routes
 - [ ] Task 7: Write MCP tools
 - [ ] Task 8: OpenAPI description, addState and README

@@ -49,6 +49,10 @@ describe("hashLine", () => {
 		expect(hashLine("- [x] Buy milk")).not.toBe(hashLine("- [ ] Buy milk"));
 	});
 
+	test("ignores the carriage return of a CRLF line", () => {
+		expect(hashLine("- [ ] Buy milk\r")).toBe(hashLine("- [ ] Buy milk"));
+	});
+
 	test("matches the FNV-1a reference value", () => {
 		expect(hashLine("a")).toBe("e40c292c");
 	});
