@@ -1,0 +1,9 @@
+- [x] Task 1: Scaffold the extension plugin from the sample (lifecycle, build, deploy script)
+- [ ] Task 2: Tasks source adapter, task DTO and task ids
+- [ ] Task 3: Filters and read routes (list, get, statuses, vault subresource)
+- [ ] Task 4: Read-only MCP tools
+- [ ] Task 5: Line writer with conflict detection, and toggle
+- [ ] Task 6: Create, update and delete routes
+- [ ] Task 7: Write MCP tools
+- [ ] Task 8: OpenAPI description, addState and README
+- [ ] Task 9: Verify in the running Obsidian vault

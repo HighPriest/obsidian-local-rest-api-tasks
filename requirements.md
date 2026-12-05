@@ -1,0 +1,237 @@
+# local-rest-api-tasks: requirements
+
+An Obsidian plugin that extends the Local REST API plugin with endpoints and MCP tools for
+listing, reading and managing tasks from the Obsidian Tasks plugin.
+
+It is a separate plugin by design. It calls the host's `getAPI()` and registers its routes and
+MCP tools through the returned handle. The host serves them on its own port, certificate and
+API key, and they appear in the host's MCP server next to the `obsidian_*` tools.
+
+## Environment
+
+| Thing | Value |
+|---|---|
+| Host plugin | `obsidian-local-rest-api` 5.6.0, extension API version 4 |
+| Tasks plugin | `obsidian-tasks-plugin` 8.6.0, `taskFormat: tasksPluginEmoji` |
+| Reference | https://github.com/coddingtonbear/obsidian-local-rest-api-sample-api-extension (branch `master`) |
+| Vault | `/path/to/vault` |
+| Deploy target | `<vault>\.obsidian\plugins\local-rest-api-tasks\` (`main.js`, `manifest.json` only) |
+| Toolchain | Node 26, npm 11 |
+
+A plugin loader such as `lazy-plugins` can load the host and Tasks after this plugin.
+
+## Global Guidelines
+
+- Follow the `coding-standards` skill for every code change.
+- TypeScript, strict mode. esbuild bundle, jest + ts-jest + supertest, as in the sample.
+- Depend on `obsidian-local-rest-api` as a dev dependency and keep its peer dependencies
+  (`obsidian`, `zod`, `@types/express`) installed.
+- Request the lowest extension API version that covers what is used: 3 until Task 8 adds
+  `addState`, then 4. npm publishes `obsidian-local-rest-api` only up to 5.3.0 (API v3 types);
+  its `getAPI()` only checks `host.apiVersion >= requested`, so it works with the 5.6.0 host.
+  Task 8 types `addState` locally or installs the host package from the upstream `5.6.0` tag.
+- All access to Tasks plugin internals (`plugin.getTasks()`, `plugin.getState()`, status
+  settings) goes through `src/tasksSource.ts` only, with feature detection. Nothing else may
+  touch the Tasks plugin object.
+- REST routes and MCP tools call the same service functions. No logic is duplicated between them.
+- Write test first for every pure module (ids, filters, serializer, writer, DTO mapping).
+- The extension enforces no vault policy guards. Clients decide where they may write.
+- Never replace a whole file to change a task. Edit lines inside `app.vault.process()`.
+- Errors return JSON `{ error, message }` with a fitting status code: 400 bad input,
+  404 unknown task or file, 409 stale task, 503 Tasks plugin missing or cache cold
+  (with `Retry-After`).
+
+## Verification & Definition of Done
+
+Before marking any task complete, the following must pass in the repo root:
+
+- `npm run typecheck`: no type errors
+- `npm test`: all tests pass
+- `npm run build`: build succeeds
+
+From Task 1 on, also:
+
+- `npm run deploy` copies the build into the vault plugin folder without error.
+
+Task 9 adds the manual checks listed in its section.
+
+## Design
+
+### Module layout
+
+```
+src/
+  main.ts            lifecycle: wait for host + Tasks, getAPI(app, manifest, 4), unregister on unload
+  tasksSource.ts     wraps the Tasks plugin: getTasks(), getState(), statuses, toggle
+  taskDto.ts         maps an internal Task to the stable JSON shape
+  taskId.ts          encodes and decodes task ids
+  filters.ts         query params → predicate + sort + paging
+  serializer.ts      builds emoji-format task lines
+  writer.ts          line-level edits through app.vault.process(), with conflict checks
+  service.ts         list/get/create/update/toggle/delete, used by routes and MCP
+  routes.ts          REST
+  mcp.ts             MCP tools
+  openapi.ts         OpenAPI description
+scripts/
+  deploy.mjs         copies main.js + manifest.json to the vault plugin folder
+```
+
+### Task id
+
+`base64url(path) + ":" + line + ":" + hash8`, where `hash8` is the first 8 hex chars of a hash of
+the original line text. A stale id is detected when the hash no longer matches. Tasks with a
+Tasks `🆔` field can also be looked up with `id=🆔value` (query or path form defined in Task 2).
+
+### Task JSON shape
+
+```json
+{
+  "id": "…",
+  "path": "Folder/Note.md",
+  "line": 12,
+  "status": { "symbol": " ", "name": "Todo", "type": "TODO" },
+  "description": "Buy milk #errand",
+  "tags": ["#errand"],
+  "priority": "high",
+  "dates": { "due": "2026-12-06", "scheduled": null, "start": null,
+             "created": null, "done": null, "cancelled": null },
+  "recurrence": "every week",
+  "taskId": "abc123",
+  "dependsOn": [],
+  "heading": "Tasks",
+  "raw": "- [ ] Buy milk #errand 📅 2026-12-06"
+}
+```
+
+Dates are `YYYY-MM-DD` or `null`.
+
+### Write rules
+
+1. Inside `vault.process`, check that the line at `line` still hashes to `hash8`.
+2. If not, search the file for the exact original text. One match → use it. None or several → 409.
+3. Marking a task done always goes through Tasks `apiV1.executeToggleTaskDoneCommand(line, path)`,
+   so recurrence (the result can be two lines) and `✅` dates match the editor.
+4. Other field edits re-serialize the task with `serializer.ts`. Keep indentation and the list
+   marker (`-`, `*`, `1.`).
+
+### REST API
+
+| Method | Route | Purpose |
+|---|---|---|
+| GET | `/tasks/` | List with filters, sort, paging |
+| GET | `/tasks/{id}` | One task with context (heading, parent, child tasks) |
+| POST | `/tasks/` | Create |
+| PATCH | `/tasks/{id}` | Change fields |
+| POST | `/tasks/{id}/toggle` | Same as clicking the checkbox |
+| DELETE | `/tasks/{id}` | Remove the line |
+| GET | `/tasks/statuses` | Configured statuses |
+| GET | `/vault/{path}/tasks/` | Tasks in one note (vault subresource) |
+
+### MCP tools
+
+| Tool | Annotation |
+|---|---|
+| `tasks_list`, `tasks_get`, `tasks_statuses` | `readOnlyHint` |
+| `tasks_create`, `tasks_update`, `tasks_toggle` | none |
+| `tasks_delete` | `destructiveHint` |
+
+### Out of scope for now
+
+- The Tasks query language (`query=` with the Tasks DSL). It needs the internal `Query` class.
+- A fallback parser for when the Tasks plugin is not installed.
+- A streamable "tasks changed" event.
+
+## Task 1: Scaffold the extension plugin from the sample (lifecycle, build, deploy script)
+
+- `package.json`, `tsconfig.json`, `esbuild.config.mjs`, `jest.config`, `manifest.json`
+  modelled on the sample. Plugin id `local-rest-api-tasks`, name "Local REST API: Tasks",
+  `isDesktopOnly: true`.
+- Scripts: `dev`, `build` (typecheck then production bundle), `typecheck`, `test`, `deploy`.
+- `deploy` copies `main.js` and `manifest.json` to the deploy target. The vault path comes from
+  an env var (`OBSIDIAN_VAULT`) with the vault above as the default.
+- `main.ts` lifecycle:
+  - On load, register if the host is enabled, and on every `obsidian-local-rest-api:loaded`
+    event. Each registration first calls `unregister()` on the old handle.
+  - On `ApiVersionUnsupportedError`, show a `Notice` naming requested and installed versions.
+  - On unload, `unregister()`.
+- Register one placeholder route `GET /tasks/health` returning `{ ok: true }`, removed or
+  replaced in Task 3.
+- A test with a mocked handle shows that registration and unregister are called.
+
+## Task 2: Tasks source adapter, task DTO and task ids
+
+- `tasksSource.ts`: find the Tasks plugin through `app.plugins.plugins['obsidian-tasks-plugin']`.
+  Expose `state()` (`unavailable` | `cold` | `warm`), `tasks()`, `statuses()`, and
+  `toggle(line, path)` via `apiV1`. Detect each needed member, and report `unavailable` if any
+  is missing.
+- Also re-register (or refresh) when Tasks loads after this plugin.
+- `taskDto.ts`: map the internal task object to the JSON shape above. Dates as `YYYY-MM-DD`.
+  Priority as `highest|high|medium|none|low|lowest`.
+- `taskId.ts`: encode and decode, round-trip tested, paths with unicode, spaces and `/` included.
+- Unit tests use fixture objects that copy the shape of real Tasks objects.
+
+## Task 3: Filters and read routes (list, get, statuses, vault subresource)
+
+- `GET /tasks/` filters: `status` (type or symbol, comma list), `path` (prefix), `tag`, `text`
+  (case-insensitive substring), `priority`, `due`/`scheduled`/`start` with `Before`/`After`/`On`
+  suffixes (e.g. `dueBefore=2026-12-31`), `overdue=true`, `hasDate=due|scheduled|start`.
+- `respectGlobalQuery` (default `true`) applies the path exclusions in the Tasks global query
+  (`path does not include …` lines). Other global query lines are ignored and listed in the
+  response as `ignoredGlobalQuery`.
+- `sort` (`due`, `scheduled`, `priority`, `path`, comma list, `-` prefix for descending),
+  `limit` (default 100, max 1000), `offset`. Response: `{ total, offset, limit, tasks }`.
+- `GET /tasks/{id}`: 404 if the file is gone, 409 if the hash is stale, plus context.
+- `GET /tasks/statuses`, `GET /vault/{path}/tasks/`.
+- Cold cache or missing Tasks → 503.
+- supertest tests against an express app with the mocked handle.
+
+## Task 4: Read-only MCP tools
+
+- `tasks_list`, `tasks_get`, `tasks_statuses` with zod input schemas that mirror the REST
+  parameters, and `readOnlyHint`.
+- Tool descriptions say what ids look like and that ids go stale after an edit.
+- Tests call the registered callbacks directly.
+
+## Task 5: Line writer with conflict detection, and toggle
+
+- `writer.ts` implements the write rules above, as pure functions over file text plus a thin
+  `vault.process` wrapper.
+- `POST /tasks/{id}/toggle` uses `tasksSource.toggle`. Return the updated task(s); a recurring
+  task returns both the completed and the new task.
+- Tests: moved line found by text, duplicate text → 409, deleted line → 409, recurrence
+  producing two lines, CRLF files kept as CRLF.
+
+## Task 6: Create, update and delete routes
+
+- `serializer.ts`: emoji format in the order Tasks writes it: description, priority, `🔁`, `➕`,
+  `🛫`, `⏳`, `📅`, `❌`, `✅`, `🆔`, `⛔`. Round-trip tests against real lines from the vault.
+- `POST /tasks/`: body `path` or `dailyNote: YYYY-MM-DD`, optional `heading` (default `Tasks`
+  in daily notes, end of file otherwise), `description`, dates, `priority`, `recurrence`, `tags`,
+  `status`. A missing heading → 400. A missing daily note → 404 (no note creation).
+- `PATCH /tasks/{id}`: partial fields. A change to a DONE-type status goes through toggle.
+- `DELETE /tasks/{id}`: 409 if the task has subtasks, unless `?cascade=true`.
+- Daily note path follows the vault's convention (e.g. `Journal/YYYY-MM-DD.md`), read from the
+  Daily Notes core plugin settings when available.
+
+## Task 7: Write MCP tools
+
+- `tasks_create`, `tasks_update`, `tasks_toggle`, `tasks_delete` over the same service functions.
+- `tasks_delete` has `destructiveHint`.
+
+## Task 8: OpenAPI description, addState and README
+
+- `addOpenApiDescription` for every route, with request and response schemas.
+- `addState`: Tasks availability, cache state, task count, extension version.
+- README: install, build, deploy, curl examples for every route, MCP tool list.
+
+## Task 9: Verify in the running Obsidian vault
+
+Manual checks, in addition to the standard verification:
+
+- Reload Obsidian. The plugin loads with no console errors, also when lazy-plugins loads the
+  host late.
+- `GET /` on the host lists the new routes and state.
+- curl each route with the API key against a test note.
+- The `tasks_*` tools appear in the `obsidian` MCP server and work.
+- Toggle a recurring task in a test note: completed line gets `✅`, new line appears.
+- Delete the test note afterwards (with the user's approval).

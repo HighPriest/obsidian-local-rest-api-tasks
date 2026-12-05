@@ -1,0 +1,122 @@
+/**
+ * A stand-in for Obsidian Local REST API in unit tests.
+ *
+ * Routes are mounted on a real express app behind the same bearer-token check the host
+ * applies, so tests can call them with supertest; every other registration is recorded.
+ */
+import express from "express";
+import type { App } from "obsidian";
+import type {
+	LocalRestApiPublicApi,
+	McpPromptDefinition,
+	McpResourceDefinition,
+	McpResourceTemplateDefinition,
+	McpToolAnnotations,
+	McpToolDefinition,
+	OpenApiDescription,
+	StreamableEventDefinition,
+} from "obsidian-local-rest-api";
+import type { z } from "zod";
+
+export const API_KEY = "test-api-key";
+
+const HOST_PLUGIN_ID = "obsidian-local-rest-api";
+
+export interface PositionalMcpTool {
+	name: string;
+	description: string;
+	schema: Record<string, z.ZodTypeAny>;
+	callback: (args: Record<string, unknown>) => Promise<unknown>;
+	annotations?: McpToolAnnotations;
+}
+
+export class FakeHost {
+	apiVersion = 3;
+	routePaths: string[] = [];
+	positionalTools: PositionalMcpTool[] = [];
+	tools: McpToolDefinition[] = [];
+	resources: McpResourceDefinition[] = [];
+	resourceTemplates: McpResourceTemplateDefinition[] = [];
+	prompts: McpPromptDefinition[] = [];
+	subresources = new Map<string, express.Router>();
+	streamableEvents = new Map<string, StreamableEventDefinition>();
+	openApiDescriptions: OpenApiDescription[] = [];
+	unregisterCalls = 0;
+
+	readonly server = express();
+	private publicRouter = express.Router();
+	private router = express.Router();
+
+	constructor(private app: App) {
+		this.server.use(this.publicRouter);
+		this.server.use((request, response, next) => {
+			if (request.get("Authorization") !== `Bearer ${API_KEY}`) {
+				response.status(401).json({ message: "Unauthorized" });
+				return;
+			}
+			next();
+		});
+		this.server.use(this.router);
+	}
+
+	install(): void {
+		this.app.plugins.enabledPlugins.add(HOST_PLUGIN_ID);
+		const registry = this.app.plugins as unknown as { plugins: Record<string, unknown> };
+		registry.plugins[HOST_PLUGIN_ID] = { getPublicApi: () => this.api };
+	}
+
+	get api(): LocalRestApiPublicApi {
+		return {
+			apiVersion: this.apiVersion,
+			addRoute: (path) => {
+				this.routePaths.push(path);
+				return this.router.route(path);
+			},
+			addPublicRoute: (path) => this.publicRouter.route(path),
+			addVaultSubresource: (name) => {
+				const router = express.Router();
+				this.subresources.set(name, router);
+				return router;
+			},
+			addMcpTool: (
+				nameOrDefinition: string | McpToolDefinition,
+				description?: string,
+				schema?: Record<string, z.ZodTypeAny>,
+				callback?: (args: Record<string, unknown>) => Promise<unknown>,
+				annotations?: McpToolAnnotations,
+			) => this.recordMcpTool(nameOrDefinition, description, schema, callback, annotations),
+			addMcpResource: (definition) => void this.resources.push(definition),
+			addMcpResourceTemplate: (definition) => void this.resourceTemplates.push(definition),
+			addMcpPrompt: (definition) => void this.prompts.push(definition),
+			addStreamableEvent: (event, definition) =>
+				void this.streamableEvents.set(event, definition),
+			addOpenApiDescription: (description) => void this.openApiDescriptions.push(description),
+			unregister: () => {
+				this.unregisterCalls += 1;
+			},
+		};
+	}
+
+	private recordMcpTool(
+		nameOrDefinition: string | McpToolDefinition,
+		description?: string,
+		schema?: Record<string, z.ZodTypeAny>,
+		callback?: (args: Record<string, unknown>) => Promise<unknown>,
+		annotations?: McpToolAnnotations,
+	): void {
+		if (typeof nameOrDefinition !== "string") {
+			this.tools.push(nameOrDefinition);
+			return;
+		}
+		if (description === undefined || !schema || !callback) {
+			throw new Error("addMcpTool needs a description, a schema and a callback.");
+		}
+		this.positionalTools.push({
+			name: nameOrDefinition,
+			description,
+			schema,
+			callback,
+			annotations,
+		});
+	}
+}
