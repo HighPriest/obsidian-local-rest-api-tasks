@@ -67,7 +67,7 @@ export AUTH="Authorization: Bearer <your API key>"
 | GET | `/tasks/` | List tasks, filtered, sorted and paged |
 | POST | `/tasks/` | Create a task (`201`) |
 | GET | `/tasks/statuses/` | List the statuses configured in Tasks |
-| GET | `/tasks/{id}/` | Get a task with its parent and child tasks |
+| GET | `/tasks/{id}/` | Get a task with its parent and child tasks and its dependencies |
 | PATCH | `/tasks/{id}/` | Change a task's fields |
 | DELETE | `/tasks/{id}/` | Delete a task's line |
 | POST | `/tasks/{id}/toggle/` | Toggle a task, as clicking its checkbox does |
@@ -99,6 +99,8 @@ comma-separating them, repeat the parameter: `?path=Work/&path=Home/`.
 | `excludeTag` | Tags to leave out, with the tags nested under them, comma-separated |
 | `heading` | Heading the task sits under, matched exactly but ignoring case; repeat for several |
 | `recurring` | `true`: only recurring tasks; `false`: only tasks without a recurrence |
+| `blocked` | `true`: only open tasks waiting (⛔) on an open task, as Tasks' `is blocked`; `false`: every other task |
+| `blocking` | `true`: only open tasks an open task waits on, as Tasks' `is blocking`; `false`: every other task |
 | `text` | Case-insensitive text in the description |
 | `priority` | `highest`, `high`, `medium`, `none`, `low`, `lowest`, comma-separated |
 | `dueBefore`, `dueAfter`, `dueOn` | Due date range; before and after are exclusive |
@@ -112,7 +114,7 @@ comma-separating them, repeat the parameter: `?path=Work/&path=Home/`.
 | `hasDate` | Dates every task must have: `due`, `scheduled`, `start`, `created`, `done`, `cancelled`, comma-separated |
 | `noDate` | Dates no task may have, as `hasDate` takes them; a date in both answers `400` |
 | `respectGlobalQuery` | Apply the path exclusions of the Tasks global query (default `true`) |
-| `sort` | `due`, `scheduled`, `start`, `created`, `done`, `cancelled`, `happens` (the earliest of due, scheduled and start), `priority`, `status` (in progress, todo, on hold, done, cancelled, non-task), `description`, `path`; prefix `-` for descending. Undated tasks come last either way |
+| `sort` | `due`, `scheduled`, `start`, `created`, `done`, `cancelled`, `happens` (the earliest of due, scheduled and start), `priority`, `urgency` (Tasks' score; `-urgency` puts the most urgent first, as Tasks sorts), `status` (in progress, todo, on hold, done, cancelled, non-task), `description`, `path`; prefix `-` for descending. Tasks without the value come last either way |
 | `fields` | Task fields to return, comma-separated, e.g. `description,status,dates`; `id` is always returned |
 | `limit`, `offset` | Paging; `limit` is 1–1000 (default 100) |
 
@@ -134,6 +136,7 @@ The response is `{ total, offset, limit, nextOffset, truncated, tasks, ignoredGl
   "description": "Buy milk #errand",
   "tags": ["#errand"],
   "priority": "high",
+  "urgency": 13.6,
   "dates": { "due": "2026-12-06", "scheduled": null, "start": null,
              "created": null, "done": null, "cancelled": null },
   "recurrence": "every week",
@@ -147,6 +150,9 @@ The response is `{ total, offset, limit, nextOffset, truncated, tasks, ignoredGl
 ```
 
 ### Get, statuses and note tasks
+
+A single task also lists `parentTask`, `childTasks`, `blockedBy` (the tasks it waits on, done
+or not), `blocking` (the tasks waiting on it) and `missingDependencies` (⛔ ids no task has).
 
 ```sh
 curl -k -H "$AUTH" "$API/tasks/UHJvamVjdHMvSG9tZS5tZA:12:9f3a61c0/"
@@ -221,7 +227,7 @@ strings.
 | Tool | Does | Hints |
 |---|---|---|
 | `task_list` | List tasks with filters, sorting and paging | read-only |
-| `task_get` | Get a task with its parent and child tasks | read-only |
+| `task_get` | Get a task with its parent and child tasks and its dependencies | read-only |
 | `task_status_list` | List the configured statuses | read-only |
 | `task_create` | Create a task | write |
 | `task_update` | Change a task's fields | write |
@@ -234,7 +240,8 @@ Results are compact JSON, kept small enough for MCP clients:
   `nextOffset` is `null`, and pass `fields` to get less per task.
 - A result stays under 40,000 characters (about 10k tokens). A `task_list` page that would be
   longer returns the whole tasks that fit, with `truncated: true` and `nextOffset` at the first
-  task left out. `task_get` drops child tasks from the end instead, and also sets `truncated`.
+  task left out. `task_get` drops tasks from the end of `childTasks`, `blockedBy` and `blocking` instead,
+  and also sets `truncated`.
 
 A failed call returns an `isError` result whose text says what went wrong.
 

@@ -1,10 +1,18 @@
-import type { TaskDto } from "../taskDto";
+import type { DependencyIndex } from "../taskDependencies";
+import { isOpenTask, type TaskDto } from "../taskDto";
 import { happensDates } from "./happensDates";
 import type { DateRange, TaskQuery } from "./parseTaskQuery";
 
-const CLOSED_STATUS_TYPES = new Set(["DONE", "CANCELLED", "NON_TASK"]);
+export interface MatchContext {
+	today: string;
+	dependencies: DependencyIndex;
+}
 
-export function matchesTaskQuery(task: TaskDto, query: TaskQuery, today: string): boolean {
+export function matchesTaskQuery(
+	task: TaskDto,
+	query: TaskQuery,
+	{ today, dependencies }: MatchContext,
+): boolean {
 	return (
 		passesListFilter(query.statuses, query.excludedStatuses, (status) =>
 			hasStatus(task, status),
@@ -15,8 +23,10 @@ export function matchesTaskQuery(task: TaskDto, query: TaskQuery, today: string)
 		passesListFilter(query.tags, query.excludedTags, (tag) => hasTag(task, tag)) &&
 		passesListFilter(query.headings, [], (heading) => hasHeading(task, heading)) &&
 		passesListFilter(query.priorities, [], (priority) => task.priority === priority) &&
-		passesFlag(query.open, isOpen(task)) &&
+		passesFlag(query.open, isOpenTask(task)) &&
 		passesFlag(query.recurring, task.recurrence !== null) &&
+		passesFlag(query.blocked, dependencies.isBlocked(task)) &&
+		passesFlag(query.blocking, dependencies.isBlocking(task)) &&
 		passesFlag(query.overdue, isOverdue(task, today)) &&
 		matchesText(task, query.text) &&
 		query.dateRanges.every((range) => matchesDateRange(task, range)) &&
@@ -78,11 +88,7 @@ function isInRange(date: string, range: DateRange): boolean {
 	);
 }
 
-function isOpen(task: TaskDto): boolean {
-	return !CLOSED_STATUS_TYPES.has(task.status.type);
-}
-
 function isOverdue(task: TaskDto, today: string): boolean {
 	const due = task.dates.due;
-	return due !== null && due < today && isOpen(task);
+	return due !== null && due < today && isOpenTask(task);
 }

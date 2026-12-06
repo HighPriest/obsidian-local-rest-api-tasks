@@ -81,6 +81,7 @@ src/
   inputValidation.ts shared zod pieces (dateExpression, booleanFlag) and parseOrThrow → 400
   relativeDate.ts    resolves today, tomorrow, +3d, -1w against a given today
   taskInput.ts       create/update/delete input schemas, shared by REST and MCP
+  taskDependencies.ts  blocked/blocking index for filters, blockedBy/blocking links for the detail
   resolveTask.ts     readiness checks and task/note/status lookups shared by reads and writes
   readTasks.ts       list/get/statuses/note tasks, used by routes and MCP
   serializer.ts      builds emoji-format task lines and reads a line's layout
@@ -120,6 +121,7 @@ converts.
   "description": "Buy milk #errand",
   "tags": ["#errand"],
   "priority": "high",
+  "urgency": 13.6,
   "dates": { "due": "2026-12-06", "scheduled": null, "start": null,
              "created": null, "done": null, "cancelled": null },
   "recurrence": "every week",
@@ -598,6 +600,19 @@ Decisions made while building it:
 - `GET /tasks/{id}/` and `task_get` add `blockedBy` (tasks this one depends on, open or not) and
   `blocking` (tasks that depend on this one). Entries are task DTOs, without their own detail
   fields. A `dependsOn` id with no matching task is listed in `missingDependencies`.
+
+Decisions made while building it:
+
+- `src/taskDependencies.ts` holds the dependency rules: `indexDependencies` for the filters
+  (built once per list from every task) and `linkDependencies` for the detail view. "Open" is
+  `isOpenTask` in `taskDto.ts`, Tasks' own `isDone` negated (done, cancelled and non-task are
+  closed), and `overdue` and `open` use it too.
+- `urgency` is passed through unrounded. Tasks rounds it only for display (`toFixed(2)`), and
+  sorting on a rounded value could order near-ties differently from Tasks.
+- `matchesTaskQuery` takes a `MatchContext` (`today` and the dependency index) in place of
+  `today`.
+- The MCP budget for `task_get` keeps the same number of tasks in each of `childTasks`,
+  `blockedBy` and `blocking`, the most that fits.
 
 ## Task 15: Task summary with counts and grouping
 

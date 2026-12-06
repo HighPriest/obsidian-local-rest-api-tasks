@@ -85,6 +85,18 @@ const listParameters: OpenApiObject[] = [
 		"`true`: only recurring tasks. `false`: only tasks without a recurrence.",
 		BOOLEAN_FLAG,
 	),
+	queryParameter(
+		"blocked",
+		"`true`: only open tasks waiting on an open task (⛔), as Tasks' `is blocked`. " +
+			"`false`: every other task.",
+		BOOLEAN_FLAG,
+	),
+	queryParameter(
+		"blocking",
+		"`true`: only open tasks an open task waits on, as Tasks' `is blocking`. " +
+			"`false`: every other task.",
+		BOOLEAN_FLAG,
+	),
 	queryParameter("text", "Case-insensitive text in the description.", { type: "string" }),
 	commaListParameter("priority", "Priorities; any matches.", [...TASK_PRIORITIES]),
 	...DATE_RANGE_PARAMS.map(({ name, description }) =>

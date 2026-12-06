@@ -42,6 +42,7 @@ export interface TasksPluginTask extends TasksPluginListItem {
 	dependsOn: string[];
 	id: string;
 	blockLink: string;
+	urgency?: number;
 	originalMarkdown: string;
 	taskLocation: { path: string; lineNumber: number; precedingHeader: string | null };
 	children: TasksPluginListItem[];

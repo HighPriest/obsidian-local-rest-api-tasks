@@ -38,6 +38,8 @@ function compareBySortKey(first: TaskDto, second: TaskDto, { field, descending }
 	switch (field) {
 		case "priority":
 			return direction * (PRIORITY_RANK[first.priority] - PRIORITY_RANK[second.priority]);
+		case "urgency":
+			return compareMissingLast(first.urgency, second.urgency, direction);
 		case "status":
 			return direction * (statusRank(first) - statusRank(second));
 		case "description":
@@ -48,13 +50,13 @@ function compareBySortKey(first: TaskDto, second: TaskDto, { field, descending }
 		case "path":
 			return direction * compareLocation(first, second);
 		case "happens":
-			return compareDatesUndatedLast(
+			return compareMissingLast(
 				earliestHappensDate(first),
 				earliestHappensDate(second),
 				direction,
 			);
 		default:
-			return compareDatesUndatedLast(first.dates[field], second.dates[field], direction);
+			return compareMissingLast(first.dates[field], second.dates[field], direction);
 	}
 }
 
@@ -63,9 +65,9 @@ function statusRank(task: TaskDto): number {
 	return rank === -1 ? STATUS_TYPE_ORDER.length : rank;
 }
 
-function compareDatesUndatedLast(
-	first: string | null,
-	second: string | null,
+function compareMissingLast<Value extends string | number>(
+	first: Value | null,
+	second: Value | null,
 	direction: number,
 ): number {
 	if (first === second) return 0;

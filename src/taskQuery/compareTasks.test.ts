@@ -107,6 +107,28 @@ describe("compareTasks", () => {
 		]);
 	});
 
+	test("orders by urgency, with tasks without one last", () => {
+		const urgent = [
+			at("a.md", { urgency: 2.5 }),
+			at("b.md", { urgency: undefined }),
+			at("c.md", { urgency: 12.25 }),
+			at("d.md", { urgency: 0 }),
+		];
+
+		expect(sortedLocations(urgent, "-urgency")).toEqual([
+			"c.md:1",
+			"a.md:1",
+			"d.md:1",
+			"b.md:1",
+		]);
+		expect(sortedLocations(urgent, "urgency")).toEqual([
+			"d.md:1",
+			"a.md:1",
+			"c.md:1",
+			"b.md:1",
+		]);
+	});
+
 	test("orders by description, ignoring case", () => {
 		const described = [
 			at("a.md", { description: "banana" }),

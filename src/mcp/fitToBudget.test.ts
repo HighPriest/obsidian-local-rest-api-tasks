@@ -24,9 +24,18 @@ function selectionOf(taskCount: number, offset = 0): TaskSelection {
 	};
 }
 
-function detailWithChildren(childCount: number): TaskDetailDto {
+function detailWithChildren(childCount: number, blockingCount = 0): TaskDetailDto {
 	const childTasks = Array.from({ length: childCount }, (_, index) => taskAt(index + 1));
-	return { ...taskAt(0), parentTask: null, childTasks, truncated: false };
+	const blocking = Array.from({ length: blockingCount }, (_, index) => taskAt(index + 100));
+	return {
+		...taskAt(0),
+		parentTask: null,
+		childTasks,
+		blockedBy: [],
+		blocking,
+		missingDependencies: [],
+		truncated: false,
+	};
 }
 
 describe("fitSelectionToBudget", () => {
@@ -71,6 +80,18 @@ describe("fitDetailToBudget", () => {
 
 		expect(toToolText(fitted).length).toBeLessThanOrEqual(budget);
 		expect(fitted.childTasks).toEqual(detail.childTasks.slice(0, fitted.childTasks.length));
+		expect(fitted.truncated).toBe(true);
+	});
+
+	test("cuts the tasks waiting on it as well", () => {
+		const detail = detailWithChildren(2, 60);
+		const budget = toToolText(detailWithChildren(2, 10)).length;
+
+		const fitted = fitDetailToBudget(detail, budget);
+
+		expect(toToolText(fitted).length).toBeLessThanOrEqual(budget);
+		expect(fitted.blocking.length).toBeLessThan(60);
+		expect(fitted.childTasks).toHaveLength(2);
 		expect(fitted.truncated).toBe(true);
 	});
 

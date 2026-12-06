@@ -55,6 +55,10 @@ const taskProperties: Record<string, OpenApiObject> = {
 	},
 	tags: { type: "array", items: { type: "string" }, description: "Tags, each with its #." },
 	priority: { type: "string", enum: TASK_PRIORITIES },
+	urgency: {
+		type: ["number", "null"],
+		description: "Tasks' urgency score; null when the installed Tasks has none.",
+	},
 	dates: schemaRef("TaskDates"),
 	recurrence: { type: ["string", "null"], description: '🔁 rule, e.g. "every week".' },
 	onCompletion: { type: ["string", "null"], description: "🏁 action: keep or delete." },
@@ -176,9 +180,25 @@ const schemas: Record<string, OpenApiObject> = {
 			objectOf({
 				parentTask: nullable(schemaRef("Task")),
 				childTasks: { type: "array", items: schemaRef("Task") },
+				blockedBy: {
+					type: "array",
+					items: schemaRef("Task"),
+					description: "The tasks this one waits on (its ⛔ ids), done or not.",
+				},
+				blocking: {
+					type: "array",
+					items: schemaRef("Task"),
+					description: "The tasks that wait on this one's 🆔.",
+				},
+				missingDependencies: {
+					type: "array",
+					items: { type: "string" },
+					description: "⛔ ids no task in the vault has.",
+				},
 				truncated: {
 					type: "boolean",
-					description: "Always false here; MCP's task_get may cut child tasks.",
+					description:
+						"Always false here; MCP's task_get may cut the related-task lists.",
 				},
 			}),
 		],

@@ -62,6 +62,14 @@ const listTasksInputSchema = {
 		.boolean()
 		.optional()
 		.describe("true: only recurring tasks; false: only tasks without a recurrence."),
+	blocked: z
+		.boolean()
+		.optional()
+		.describe("true: only open tasks waiting on an open task; false: every other task."),
+	blocking: z
+		.boolean()
+		.optional()
+		.describe("true: only open tasks an open task waits on; false: every other task."),
 	text: z.string().optional().describe("Case-insensitive text in the description."),
 	priority: z.array(z.enum(TASK_PRIORITIES)).optional().describe("Priorities; any matches."),
 	...dateRangeArguments,
@@ -114,8 +122,9 @@ export function registerReadTools(api: LocalRestApiPublicApi, context: Extension
 		name: GET_TASK_TOOL,
 		title: "Get task",
 		description:
-			"Get one task with its parent and child tasks; truncated: true means child tasks " +
-			`were cut to fit one result. ${TASK_ID_DESCRIPTION}`,
+			"Get one task with its parent and child tasks, the tasks it waits on (blockedBy) " +
+			"and those waiting on it (blocking); truncated: true means those lists were cut to " +
+			`fit one result. ${TASK_ID_DESCRIPTION}`,
 		inputSchema: { id: taskIdArgument },
 		annotations: READ_ONLY,
 		callback: (args) =>

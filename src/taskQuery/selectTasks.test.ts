@@ -1,4 +1,5 @@
 import { toTaskDto } from "../taskDto";
+import type { TasksPluginTask } from "../tasksSource";
 import { makeTask } from "../testing/fakeTasksPlugin";
 import { NO_GLOBAL_QUERY, parseGlobalQuery } from "./globalQuery";
 import { parseTaskQuery } from "./parseTaskQuery";
@@ -8,6 +9,12 @@ const TODAY = "2026-12-05";
 
 function taskAt(path: string, lineNumber = 0) {
 	return toTaskDto(makeTask({ taskLocation: { path, lineNumber, precedingHeader: null } }));
+}
+
+function dependencyTask(path: string, overrides: Partial<TasksPluginTask> = {}) {
+	return toTaskDto(
+		makeTask({ taskLocation: { path, lineNumber: 0, precedingHeader: null }, ...overrides }),
+	);
 }
 
 describe("selectTasks", () => {
@@ -49,6 +56,39 @@ describe("selectTasks", () => {
 
 		expect(firstPage).toMatchObject({ nextOffset: 3, truncated: false });
 		expect(lastPage).toMatchObject({ nextOffset: null, truncated: false });
+	});
+
+	describe("dependencies", () => {
+		const blocker = dependencyTask("Templates/blocker.md", { id: "blk" });
+		const waiting = dependencyTask("waiting.md", { dependsOn: ["blk"] });
+		const free = dependencyTask("free.md");
+		const dependencyTasks = [blocker, waiting, free];
+		const select = (params: Record<string, string>) =>
+			selectTasks(
+				dependencyTasks,
+				parseTaskQuery({ ...params, respectGlobalQuery: "false" }, TODAY),
+				NO_GLOBAL_QUERY,
+				TODAY,
+			).tasks.map((task) => task.path);
+
+		test("blocked keeps the tasks waiting on an open task, or the others", () => {
+			expect(select({ blocked: "true" })).toEqual(["waiting.md"]);
+			expect(select({ blocked: "false" })).toEqual(["free.md", "Templates/blocker.md"]);
+		});
+
+		test("blocking keeps the tasks an open task waits on, or the others", () => {
+			expect(select({ blocking: "true" })).toEqual(["Templates/blocker.md"]);
+			expect(select({ blocking: "false" })).toEqual(["free.md", "waiting.md"]);
+		});
+
+		test("counts a blocker the global query hides", () => {
+			const globalQuery = parseGlobalQuery("path does not include Templates/");
+			const query = parseTaskQuery({ blocked: "true" }, TODAY);
+
+			const selection = selectTasks(dependencyTasks, query, globalQuery, TODAY);
+
+			expect(selection.tasks.map((task) => task.path)).toEqual(["waiting.md"]);
+		});
 	});
 
 	test("returns only the fields asked for", () => {

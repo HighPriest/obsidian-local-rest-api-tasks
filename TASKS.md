@@ -11,7 +11,7 @@
 - [x] Task 11: Keep MCP results small: compact JSON, paging hints, a size budget and field selection
 - [x] Task 12: Exclusion, open/closed, heading and recurrence filters
 - [x] Task 13: Every date field in filters and sorting, `happens`, and relative dates
-- [ ] Task 14: Dependencies and urgency (blocked/blocking filters, urgency sort, detail links)
+- [x] Task 14: Dependencies and urgency (blocked/blocking filters, urgency sort, detail links)
 - [ ] Task 15: Task summary with counts and grouping
 - [ ] Task 16: Move a task to another note or heading
 - [ ] Task 17: Batch operations

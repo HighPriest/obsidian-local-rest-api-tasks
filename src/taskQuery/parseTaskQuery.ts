@@ -22,6 +22,7 @@ export const SORT_FIELDS = [
 	...TASK_DATE_FIELDS,
 	"happens",
 	"priority",
+	"urgency",
 	"status",
 	"description",
 	"path",
@@ -53,6 +54,8 @@ export interface TaskQuery {
 	excludedTags: string[];
 	headings: string[];
 	recurring?: boolean;
+	blocked?: boolean;
+	blocking?: boolean;
 	text?: string;
 	priorities: TaskPriority[];
 	dateRanges: DateRange[];
@@ -107,6 +110,8 @@ export const taskQueryParamsSchema = z
 		excludeTag: trimmedCommaList.optional(),
 		heading: wholeValueList.optional(),
 		recurring: booleanFlag.optional(),
+		blocked: booleanFlag.optional(),
+		blocking: booleanFlag.optional(),
 		text: z.string().min(1).optional(),
 		priority: commaList(z.enum(TASK_PRIORITIES)).optional(),
 		...dateRangeShape,
@@ -157,6 +162,8 @@ function toTaskQuery(params: TaskQueryParams, today: string): TaskQuery {
 		excludedTags: params.excludeTag ?? [],
 		headings: params.heading ?? [],
 		recurring: params.recurring,
+		blocked: params.blocked,
+		blocking: params.blocking,
 		text: params.text,
 		priorities: params.priority ?? [],
 		dateRanges: toDateRanges(params, today),

@@ -39,6 +39,7 @@ export interface TaskDto {
 	description: string;
 	tags: string[];
 	priority: TaskPriority;
+	urgency: number | null;
 	dates: TaskDatesDto;
 	recurrence: string | null;
 	onCompletion: string | null;
@@ -57,6 +58,7 @@ export const TASK_FIELDS = [
 	"description",
 	"tags",
 	"priority",
+	"urgency",
 	"dates",
 	"recurrence",
 	"onCompletion",
@@ -68,6 +70,13 @@ export const TASK_FIELDS = [
 ] as const satisfies readonly (keyof TaskDto)[];
 
 export type TaskField = (typeof TASK_FIELDS)[number];
+
+const CLOSED_STATUS_TYPES = new Set(["DONE", "CANCELLED", "NON_TASK"]);
+
+/** Open means not done in Tasks' sense: not done, cancelled or a non-task. */
+export function isOpenTask(task: TaskDto): boolean {
+	return !CLOSED_STATUS_TYPES.has(task.status.type);
+}
 
 const PRIORITY_BY_TASKS_CODE: Record<string, TaskPriority> = {
 	"0": "highest",
@@ -89,6 +98,7 @@ export function toTaskDto(task: TasksPluginTask): TaskDto {
 		description: task.description,
 		tags: [...task.tags],
 		priority: PRIORITY_BY_TASKS_CODE[task.priority] ?? "none",
+		urgency: typeof task.urgency === "number" ? task.urgency : null,
 		dates: {
 			due: formatDate(task.dueDate),
 			scheduled: formatDate(task.scheduledDate),

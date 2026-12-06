@@ -116,7 +116,7 @@ describe("parseTaskQuery", () => {
 
 	test("parses every sort key", () => {
 		const query = parseTaskQuery(
-			{ sort: "created,-done,cancelled,happens,status,description" },
+			{ sort: "created,-done,cancelled,happens,status,description,-urgency" },
 			TODAY,
 		);
 
@@ -127,7 +127,15 @@ describe("parseTaskQuery", () => {
 			{ field: "happens", descending: false },
 			{ field: "status", descending: false },
 			{ field: "description", descending: false },
+			{ field: "urgency", descending: true },
 		]);
+	});
+
+	test("parses the dependency filters", () => {
+		expect(parseTaskQuery({ blocked: "true", blocking: "false" }, TODAY)).toMatchObject({
+			blocked: true,
+			blocking: false,
+		});
 	});
 
 	test("keeps the space symbol of the Todo status", () => {

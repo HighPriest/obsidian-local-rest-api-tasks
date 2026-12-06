@@ -1,4 +1,4 @@
-import { TASK_FIELDS, toTaskDto } from "./taskDto";
+import { isOpenTask, TASK_FIELDS, toTaskDto } from "./taskDto";
 import { encodeTaskId } from "./taskId";
 import { fakeDate, makeTask } from "./testing/fakeTasksPlugin";
 
@@ -27,6 +27,7 @@ describe("toTaskDto", () => {
 			dependsOn: ["abc"],
 			id: "rep1",
 			blockLink: " ^blk",
+			urgency: 14.3,
 			originalMarkdown: raw,
 			taskLocation: { path: "Work/Reports.md", lineNumber: 4, precedingHeader: "This week" },
 		});
@@ -39,6 +40,7 @@ describe("toTaskDto", () => {
 			description: "Write report #work",
 			tags: ["#work"],
 			priority: "high",
+			urgency: 14.3,
 			dates: {
 				due: "2026-12-06",
 				scheduled: "2026-12-03",
@@ -93,6 +95,31 @@ describe("toTaskDto", () => {
 		["5", "lowest"],
 	])("names Tasks priority %s %s", (tasksPriority, priority) => {
 		expect(toTaskDto(makeTask({ priority: tasksPriority })).priority).toBe(priority);
+	});
+});
+
+describe("urgency", () => {
+	test("is Tasks' own urgency score", () => {
+		expect(toTaskDto(makeTask({ urgency: 10.285714 })).urgency).toBe(10.285714);
+	});
+
+	test("is null when the Tasks release has no urgency", () => {
+		expect(toTaskDto(makeTask({ urgency: undefined })).urgency).toBeNull();
+	});
+});
+
+describe("isOpenTask", () => {
+	test.each([
+		["TODO", true],
+		["IN_PROGRESS", true],
+		["ON_HOLD", true],
+		["DONE", false],
+		["CANCELLED", false],
+		["NON_TASK", false],
+	])("calls a %s task open: %s", (type, expected) => {
+		const status = { symbol: "?", name: type, type, nextStatusSymbol: " " };
+
+		expect(isOpenTask(toTaskDto(makeTask({ status })))).toBe(expected);
 	});
 });
 

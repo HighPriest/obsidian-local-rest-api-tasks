@@ -5,6 +5,7 @@ import {
 	parseTaskKeyOrThrow,
 	resolveTask,
 } from "./resolveTask";
+import { type DependencyLinks, linkDependencies } from "./taskDependencies";
 import { type TaskDto, toTaskDto } from "./taskDto";
 import {
 	NO_GLOBAL_QUERY,
@@ -18,7 +19,7 @@ import {
 } from "./taskQuery";
 import { type ConfiguredStatus, isTasksPluginTask, type TasksPluginTask } from "./tasksSource";
 
-export interface TaskDetailDto extends TaskDto {
+export interface TaskDetailDto extends TaskDto, DependencyLinks {
 	parentTask: TaskDto | null;
 	childTasks: TaskDto[];
 	truncated: boolean;
@@ -46,7 +47,8 @@ export async function listTasks(
 export function getTask(context: ExtensionContext, key: string): TaskDetailDto {
 	const taskKey = parseTaskKeyOrThrow(key);
 	ensureTasksReady(context.tasksSource);
-	return toTaskDetailDto(resolveTask(context, taskKey));
+	const allTasks = context.tasksSource.tasks().map(toTaskDto);
+	return toTaskDetailDto(resolveTask(context, taskKey), allTasks);
 }
 
 export async function listStatuses(
@@ -72,12 +74,14 @@ export function listNoteTasks(
 	return { path, tasks };
 }
 
-function toTaskDetailDto(task: TasksPluginTask): TaskDetailDto {
+function toTaskDetailDto(task: TasksPluginTask, allTasks: TaskDto[]): TaskDetailDto {
 	const parentTask = task.findClosestParentTask();
+	const taskDto = toTaskDto(task);
 	return {
-		...toTaskDto(task),
+		...taskDto,
 		parentTask: parentTask ? toTaskDto(parentTask) : null,
 		childTasks: task.children.filter(isTasksPluginTask).map(toTaskDto),
+		...linkDependencies(taskDto, allTasks),
 		truncated: false,
 	};
 }

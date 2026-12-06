@@ -171,6 +171,26 @@ describe("GET /tasks/{id}/", () => {
 		expect(response.body.childTasks).toEqual([expect.objectContaining({ line: 3 })]);
 	});
 
+	test("links the tasks it waits on and those waiting on it", async () => {
+		const blocker = taskAt("Inbox.md", 0, { id: "blk", originalMarkdown: "- [ ] Blocker" });
+		const middle = taskAt("Inbox.md", 1, {
+			id: "mid",
+			dependsOn: ["blk", "gone"],
+			originalMarkdown: "- [ ] Middle",
+		});
+		const waiting = taskAt("Inbox.md", 2, {
+			dependsOn: ["mid"],
+			originalMarkdown: "- [ ] Last",
+		});
+		const { host } = setUp([blocker, middle, waiting]);
+
+		const response = await get(host, taskPath("mid"));
+
+		expect(response.body.blockedBy).toEqual([expect.objectContaining({ taskId: "blk" })]);
+		expect(response.body.blocking).toEqual([expect.objectContaining({ line: 3 })]);
+		expect(response.body.missingDependencies).toEqual(["gone"]);
+	});
+
 	test("finds a task by its Tasks id", async () => {
 		const { host } = setUp([taskAt("Inbox.md", 4, { id: "abc123" })]);
 

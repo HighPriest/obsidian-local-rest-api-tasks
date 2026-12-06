@@ -29,15 +29,27 @@ export function fitDetailToBudget(
 	detail: TaskDetailDto,
 	budget = RESULT_CHARACTER_BUDGET,
 ): TaskDetailDto {
-	if (detail.childTasks.length === 0 || fitsBudget(detail, budget)) return detail;
-	const keptCount = largestFittingCount(0, detail.childTasks.length - 1, (count) =>
+	const longestList = Math.max(
+		detail.childTasks.length,
+		detail.blockedBy.length,
+		detail.blocking.length,
+	);
+	if (longestList === 0 || fitsBudget(detail, budget)) return detail;
+	const keptCount = largestFittingCount(0, longestList - 1, (count) =>
 		fitsBudget(truncateDetail(detail, count), budget),
 	);
 	return truncateDetail(detail, keptCount);
 }
 
+/** Keeps at most `keptCount` tasks in each related-task list. */
 function truncateDetail(detail: TaskDetailDto, keptCount: number): TaskDetailDto {
-	return { ...detail, childTasks: detail.childTasks.slice(0, keptCount), truncated: true };
+	return {
+		...detail,
+		childTasks: detail.childTasks.slice(0, keptCount),
+		blockedBy: detail.blockedBy.slice(0, keptCount),
+		blocking: detail.blocking.slice(0, keptCount),
+		truncated: true,
+	};
 }
 
 function fitsBudget(value: unknown, budget: number): boolean {
