@@ -1,21 +1,17 @@
-import type { LocalRestApiPublicApi, McpToolResult } from "obsidian-local-rest-api";
+import type { LocalRestApiPublicApi } from "obsidian-local-rest-api";
 import { z } from "zod";
 
-import type { ExtensionContext } from "./context";
-import { getTask, listStatuses, listTasks } from "./readTasks";
-import { asTaskApiError } from "./taskApiError";
-import { TASK_PRIORITIES } from "./taskDto";
-import { FILTER_DATE_FIELDS } from "./taskQuery";
+import type { ExtensionContext } from "../context";
+import { getTask, listStatuses, listTasks } from "../readTasks";
+import { TASK_PRIORITIES } from "../taskDto";
+import { FILTER_DATE_FIELDS } from "../taskQuery";
+import { runTool, TASK_ID_DESCRIPTION, taskIdArgument, toQueryParams } from "./toolParts";
 
 export const LIST_TASKS_TOOL = "tasks_list";
 export const GET_TASK_TOOL = "tasks_get";
 export const LIST_STATUSES_TOOL = "tasks_statuses";
 
 const READ_ONLY = { readOnlyHint: true, idempotentHint: true, openWorldHint: false };
-
-const TASK_ID_DESCRIPTION =
-	"Task ids look like `<base64url path>:<1-based line>:<8 hex hash>` and go stale when the " +
-	"task's line is edited; list or get the task again for a fresh id.";
 
 const optionalDate = (meaning: string) =>
 	z.string().optional().describe(`${meaning}, as YYYY-MM-DD.`);
@@ -54,7 +50,7 @@ const listTasksInputSchema = {
 	offset: z.number().int().optional().describe("Tasks to skip (default 0)."),
 };
 
-export function registerMcp(api: LocalRestApiPublicApi, context: ExtensionContext): void {
+export function registerReadTools(api: LocalRestApiPublicApi, context: ExtensionContext): void {
 	api.addMcpTool({
 		name: LIST_TASKS_TOOL,
 		title: "List tasks",
@@ -70,11 +66,9 @@ export function registerMcp(api: LocalRestApiPublicApi, context: ExtensionContex
 		name: GET_TASK_TOOL,
 		title: "Get task",
 		description: `Get one task with its parent and child tasks. ${TASK_ID_DESCRIPTION}`,
-		inputSchema: {
-			id: z.string().describe("A task id from tasks_list, or a Tasks 🆔 value."),
-		},
+		inputSchema: { id: taskIdArgument },
 		annotations: READ_ONLY,
-		callback: (args) => runTool(() => getTask(context, z.string().parse(args.id))),
+		callback: (args) => runTool(() => getTask(context, taskIdArgument.parse(args.id))),
 	});
 
 	api.addMcpTool({
@@ -84,26 +78,4 @@ export function registerMcp(api: LocalRestApiPublicApi, context: ExtensionContex
 		annotations: READ_ONLY,
 		callback: () => runTool(() => listStatuses(context)),
 	});
-}
-
-function toQueryParams(args: Record<string, unknown>): Record<string, string> {
-	const params: Record<string, string> = {};
-	for (const [name, value] of Object.entries(args)) {
-		if (value === undefined) continue;
-		params[name] = Array.isArray(value) ? value.join(",") : String(value);
-	}
-	return params;
-}
-
-async function runTool(produce: () => unknown): Promise<McpToolResult> {
-	try {
-		return { content: [{ type: "text", text: JSON.stringify(await produce()) }] };
-	} catch (error) {
-		const apiError = asTaskApiError(error);
-		if (!apiError) throw error;
-		return {
-			isError: true,
-			content: [{ type: "text", text: `${apiError.code}: ${apiError.message}` }],
-		};
-	}
 }

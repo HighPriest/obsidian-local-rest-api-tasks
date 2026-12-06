@@ -4,6 +4,7 @@
 - [x] Task 4: Read-only MCP tools
 - [x] Task 5: Line writer with conflict detection, and toggle
 - [x] Task 6: Create, update and delete routes
-- [ ] Task 7: Write MCP tools
-- [ ] Task 8: OpenAPI description, addState and README
-- [ ] Task 9: Verify in the running Obsidian vault
+- [x] Task 7: Write MCP tools
+- [ ] Task 8: Refactor into a generic, publishable Local REST API extension that follows the host's conventions
+- [ ] Task 9: OpenAPI description, addState and README
+- [ ] Task 10: Verify in the running Obsidian vault

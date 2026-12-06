@@ -1,12 +1,12 @@
 import { App } from "obsidian";
-import type { McpToolDefinition, McpToolResult } from "obsidian-local-rest-api";
 
-import { LIST_TASKS_TOOL, GET_TASK_TOOL, LIST_STATUSES_TOOL, registerMcp } from "./mcp";
-import { encodeTaskId } from "./taskId";
-import { TasksSource, type TasksPluginTask } from "./tasksSource";
-import { FakeHost } from "./testing/fakeHost";
-import { fakeDate, FakeTasksPlugin, makeTask } from "./testing/fakeTasksPlugin";
-import { addNote } from "./testing/mockVault";
+import { encodeTaskId } from "../taskId";
+import { TasksSource, type TasksPluginTask } from "../tasksSource";
+import { FakeHost } from "../testing/fakeHost";
+import { fakeDate, FakeTasksPlugin, makeTask } from "../testing/fakeTasksPlugin";
+import { callTool, errorText } from "../testing/mcpTools";
+import { addNote } from "../testing/mockVault";
+import { GET_TASK_TOOL, LIST_STATUSES_TOOL, LIST_TASKS_TOOL, registerReadTools } from "./readTools";
 
 interface TestSetup {
 	host: FakeHost;
@@ -21,30 +21,9 @@ function setUp(tasks: TasksPluginTask[] = []): TestSetup {
 	tasksPlugin.install(app);
 
 	const host = new FakeHost(app);
-	registerMcp(host.api, { app, tasksSource: new TasksSource(app), today: () => "2026-12-05" });
+	const context = { app, tasksSource: new TasksSource(app), today: () => "2026-12-05" };
+	registerReadTools(host.api, context);
 	return { host, tasksPlugin };
-}
-
-function findTool(host: FakeHost, name: string): McpToolDefinition {
-	const tool = host.tools.find((candidate) => candidate.name === name);
-	if (!tool) throw new Error(`Tool ${name} is not registered.`);
-	return tool;
-}
-
-async function callTool(
-	host: FakeHost,
-	name: string,
-	args: Record<string, unknown> = {},
-): Promise<{ result: McpToolResult; body: unknown }> {
-	const result = await findTool(host, name).callback(args);
-	const [content] = result.content;
-	const body = content.type === "text" && !result.isError ? JSON.parse(content.text) : undefined;
-	return { result, body };
-}
-
-function errorText(result: McpToolResult): string {
-	const [content] = result.content;
-	return content.type === "text" ? content.text : "";
 }
 
 function taskAt(lineNumber: number, overrides: Partial<TasksPluginTask> = {}): TasksPluginTask {
@@ -55,7 +34,7 @@ function taskAt(lineNumber: number, overrides: Partial<TasksPluginTask> = {}): T
 	});
 }
 
-describe("registerMcp", () => {
+describe("registerReadTools", () => {
 	test("registers three read-only tools", () => {
 		const { host } = setUp();
 

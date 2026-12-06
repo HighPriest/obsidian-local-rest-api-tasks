@@ -5,7 +5,9 @@ listing, reading and managing tasks from the Obsidian Tasks plugin.
 
 It is a separate plugin by design. It calls the host's `getAPI()` and registers its routes and
 MCP tools through the returned handle. The host serves them on its own port, certificate and
-API key, and they appear in the host's MCP server next to the `obsidian_*` tools.
+API key, and the MCP tools are served by the host's own MCP endpoint (`/mcp`) next to its
+built-in tools (`vault_read`, `search_query`, `tag_list`, …). That is not the `obsidian` MCP
+server configured in Claude Code, a separate server whose `obsidian_*` tools call the REST API.
 
 ## Environment
 
@@ -26,10 +28,10 @@ A plugin loader such as `lazy-plugins` can load the host and Tasks after this pl
 - TypeScript, strict mode. esbuild bundle, jest + ts-jest + supertest, as in the sample.
 - Depend on `obsidian-local-rest-api` as a dev dependency and keep its peer dependencies
   (`obsidian`, `zod`, `@types/express`) installed.
-- Request the lowest extension API version that covers what is used: 3 until Task 8 adds
+- Request the lowest extension API version that covers what is used: 3 until Task 9 adds
   `addState`, then 4. npm publishes `obsidian-local-rest-api` only up to 5.3.0 (API v3 types);
   its `getAPI()` only checks `host.apiVersion >= requested`, so it works with the 5.6.0 host.
-  Task 8 types `addState` locally or installs the host package from the upstream `5.6.0` tag.
+  Task 9 types `addState` locally or installs the host package from the upstream `5.6.0` tag.
 - All access to Tasks plugin internals (`plugin.getTasks()`, `plugin.getState()`, status
   settings) goes through `src/tasksSource.ts` only, with feature detection. Nothing else may
   touch the Tasks plugin object.
@@ -54,7 +56,7 @@ From Task 1 on, also:
 
 - `npm run deploy` copies the build into the vault plugin folder without error.
 
-Task 9 adds the manual checks listed in its section.
+Task 10 adds the manual checks listed in its section.
 
 ## Design
 
@@ -80,7 +82,7 @@ src/
   waitForCachedTasks.ts  waits (≤ 2 s) for the Tasks cache to index lines just written
   writeTasks/        createTask, updateTask, toggleTask, deleteTask, used by routes and MCP
   routes.ts          REST
-  mcp.ts             MCP tools
+  mcp/               MCP tools: readTools, writeTools, toolParts, index (registerMcp)
   openapi.ts         OpenAPI description
 scripts/
   deploy.mjs         copies main.js + manifest.json to the vault plugin folder
@@ -156,8 +158,8 @@ Dates are `YYYY-MM-DD` or `null`.
 - The Tasks query language (`query=` with the Tasks DSL). It needs the internal `Query` class.
 - A fallback parser for when the Tasks plugin is not installed.
 - A streamable "tasks changed" event.
-- Adding the Tasks global filter to new tasks (none by default), and setting `➕` on create
-  from Tasks' `setCreatedDate` (off by default); clients send `dates.created` when they want it.
+- Until Task 8: adding the Tasks global filter to new tasks (none by default), and setting `➕`
+  on create from Tasks' `setCreatedDate` (off by default); clients send `dates.created`.
 
 ## Task 1: Scaffold the extension plugin from the sample (lifecycle, build, deploy script)
 
@@ -284,14 +286,87 @@ Dates are `YYYY-MM-DD` or `null`.
 
 - `tasks_create`, `tasks_update`, `tasks_toggle`, `tasks_delete` over the same service functions.
 - `tasks_delete` has `destructiveHint`.
+- MCP treats a tool that is not read-only as destructive unless told otherwise, so create, update
+  and toggle set `destructiveHint: false` explicitly; all four set `openWorldHint: false`.
+  (Toggle can still remove a `🏁 delete` task's line, as the checkbox does; its description says so.)
+- Input schemas come from `taskInput.ts` (`createTaskInputSchema.shape`, `{ id, ...update shape }`),
+  whose fields carry the descriptions, so REST and MCP validate alike. `tasks_delete` takes
+  `cascade` as a boolean, passed on as the REST query value.
+- `mcp/` is a folder: `readTools.ts`, `writeTools.ts`, `toolParts.ts` (shared id argument, id
+  description, `runTool`, `toQueryParams`) and the front door `index.ts` with `registerMcp`.
 
-## Task 8: OpenAPI description, addState and README
+## Task 8: Refactor into a generic, publishable Local REST API extension that follows the host's conventions
+
+Goal: anyone running Obsidian Local REST API (https://github.com/coddingtonbear/obsidian-local-rest-api)
+and Obsidian Tasks can install this extension and get task support that reads like a built-in part
+of the host. Nothing in the shipped code, scripts or docs may depend on this vault.
+
+### Generic, not tied to one vault
+
+- A settings tab (`PluginSettingTab`) with the daily note default heading (default `Tasks`). Load
+  and save through `loadData`/`saveData`; routes read the current value through the context.
+- Respect the Tasks settings any vault may use, with tests:
+  - `globalFilter`: a created task gets the filter if its description lacks it, else Tasks would
+    not see the line as a task.
+  - `removeGlobalFilter`: Tasks then leaves the filter out of `description`, so an update must put
+    it back when re-serializing, or the task disappears.
+  - `setCreatedDate`: a created task gets `➕ today` unless `dates.created` is given.
+  - Read them through `tasksSource.ts`, feature-detected like the other settings.
+- `scripts/deploy.mjs` has no built-in vault path: it takes `OBSIDIAN_VAULT`, or the path in the
+  git-ignored `.local/vault-path`, and fails with a clear message when neither is set.
+- No personal paths, names or note conventions in `src/`, `scripts/`, `mocks/`, README or
+  `manifest.json`. Move vault-specific facts in `requirements.md` (the Environment table, the
+  daily note convention) into a "Development vault" note marked as an example, or into `.local/`.
+- Delete the stale `GET /tasks/health` mention, if any is left, and any other leftovers of the
+  first scaffold.
+
+### Follow the host's conventions
+
+- Before changing anything, read the host's source at the release this extension targets
+  (routes, error handling, MCP tool definitions, OpenAPI) and record the conventions below in
+  this section, with the version they were read from.
+- Errors: answer in the host's shape, `{ message, errorCode }`, with numeric codes in its
+  scheme (HTTP status × 100 + a running number, e.g. `40901`). Keep one table mapping each code
+  to its name and meaning in `taskApiError.ts`, and document it. MCP tool errors use whatever text
+  form the host's own tools use.
+- MCP tool names follow the host's `<area>_<verb>` pattern with a singular area (`vault_read`,
+  `tag_list`, `command_execute`): `task_list`, `task_get`, `task_status_list`, `task_create`,
+  `task_update`, `task_toggle`, `task_delete`. Titles, descriptions and annotations in the host's
+  style.
+- REST success codes and bodies: compare with the host's write routes and record the decision.
+  Keep returning the written lines with fresh ids, since clients need them for the next call.
+- Keep `/tasks/…` and `/vault/{path}/tasks/` unless the host's conventions say otherwise.
+- Update every test, the requirements sections above and Task 10's checks to the new names
+  and codes. This is a breaking change for any client written against Tasks 3–7.
+
+### Publishable
+
+- Package it like the sample extension and the Obsidian sample plugin: `LICENSE` (MIT, as the
+  sample), `versions.json`, a `version-bump.mjs` script wired to `npm version`, and a GitHub
+  Actions workflow that builds, runs the verification and attaches `main.js` and `manifest.json`
+  to a release on a version tag.
+- `manifest.json` and `package.json`: description, author and author URL as the user chooses
+  (no e-mail), `minAppVersion`, license, repository. The plugin id stays `local-rest-api-tasks`.
+- State which host and Tasks versions it needs: the extension API version it requests, the host
+  release that first ships it, and the Tasks members it relies on. Show these in the Notice the
+  plugin raises when the host is too old, and in README (Task 9).
+- Creating the GitHub repository, pushing and publishing a release are the user's steps; this
+  task only prepares the files.
+
+### Verification
+
+- The standard Definition of Done.
+- A search over `src/`, `scripts/`, `mocks/`, `manifest.json`, `package.json` and README for the
+  development vault's path or folder names finds nothing.
+- The release workflow passes `actionlint` (or is checked by hand if it is not installed).
+
+## Task 9: OpenAPI description, addState and README
 
 - `addOpenApiDescription` for every route, with request and response schemas.
 - `addState`: Tasks availability, cache state, task count, extension version.
 - README: install, build, deploy, curl examples for every route, MCP tool list.
 
-## Task 9: Verify in the running Obsidian vault
+## Task 10: Verify in the running Obsidian vault
 
 Manual checks, in addition to the standard verification:
 
@@ -299,6 +374,9 @@ Manual checks, in addition to the standard verification:
   host late.
 - `GET /` on the host lists the new routes and state.
 - curl each route with the API key against a test note.
-- The `tasks_*` tools appear in the `obsidian` MCP server and work.
+- The task tools appear on the host's MCP endpoint (`https://127.0.0.1:27124/mcp`, not the
+  separate `obsidian` server) and work. The input schemas of the create and update tools list
+  every field (their zod schemas use `pipe`, `transform`
+  and `default`, which only the real host's JSON Schema conversion exercises).
 - Toggle a recurring task in a test note: completed line gets `✅`, new line appears.
 - Delete the test note afterwards (with the user's approval).

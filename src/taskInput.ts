@@ -23,36 +23,56 @@ const tag = z
 
 const datesInput = z
 	.object({
-		due: isoDate.nullable(),
-		scheduled: isoDate.nullable(),
-		start: isoDate.nullable(),
-		created: isoDate.nullable(),
-		done: isoDate.nullable(),
-		cancelled: isoDate.nullable(),
+		due: isoDate.nullable().describe("📅 due date"),
+		scheduled: isoDate.nullable().describe("⏳ scheduled date"),
+		start: isoDate.nullable().describe("🛫 start date"),
+		created: isoDate.nullable().describe("➕ created date"),
+		done: isoDate.nullable().describe("✅ done date"),
+		cancelled: isoDate.nullable().describe("❌ cancelled date"),
 	})
 	.partial()
 	.strict();
 
+const DESCRIPTION_TEXT = "The task text on one line, tags included.";
+
 const optionalTaskFields = z
 	.object({
-		description: singleLineText,
-		status: statusSymbol,
-		priority: z.enum(TASK_PRIORITIES),
-		recurrence: singleLineText.nullable(),
-		onCompletion: z.enum(["keep", "delete"]).nullable(),
-		taskId: tasksId.nullable(),
-		dependsOn: z.array(tasksId),
-		dates: datesInput,
+		description: singleLineText.describe(DESCRIPTION_TEXT),
+		status: statusSymbol.describe(
+			'Status symbol, e.g. " " for todo or "x" for done; tasks_statuses lists them.',
+		),
+		priority: z.enum(TASK_PRIORITIES).describe('Priority; "none" removes it.'),
+		recurrence: singleLineText
+			.nullable()
+			.describe('Recurrence rule, e.g. "every week"; null removes it.'),
+		onCompletion: z
+			.enum(["keep", "delete"])
+			.nullable()
+			.describe("Keep or delete the line once the task is done; null removes the rule."),
+		taskId: tasksId.nullable().describe("The task's 🆔 value; null removes it."),
+		dependsOn: z.array(tasksId).describe("🆔 values of the tasks this one waits for (⛔)."),
+		dates: datesInput.describe("Dates as YYYY-MM-DD; null removes a date."),
 	})
 	.partial();
 
 export const createTaskInputSchema = optionalTaskFields
 	.extend({
-		path: z.string().min(1).optional(),
-		dailyNote: isoDate.optional(),
-		heading: singleLineText.optional(),
-		description: singleLineText,
-		tags: z.array(tag).default([]),
+		path: z
+			.string()
+			.min(1)
+			.optional()
+			.describe('Vault path of the note, e.g. "Projects/Home.md"; give this or dailyNote.'),
+		dailyNote: isoDate
+			.optional()
+			.describe("Date of the daily note to write to, as YYYY-MM-DD; give this or path."),
+		heading: singleLineText
+			.optional()
+			.describe('Heading to write under; default "Tasks" in daily notes, else the note end.'),
+		description: singleLineText.describe(DESCRIPTION_TEXT),
+		tags: z
+			.array(tag)
+			.default([])
+			.describe("Tags to add to the description, with or without #."),
 	})
 	.strict();
 

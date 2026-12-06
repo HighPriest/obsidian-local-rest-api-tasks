@@ -1,10 +1,11 @@
 /**
  * A mock vault whose notes the fake Tasks plugin re-indexes after every write, the way the real
- * Tasks cache follows file changes, for tests of the write routes.
+ * Tasks cache follows file changes, for tests of the write routes and tools.
  */
 import { App } from "obsidian";
 import request from "supertest";
 
+import { registerMcp } from "../mcp";
 import { registerRoutes } from "../routes";
 import type { TasksPluginTask } from "../tasksSource";
 import { TasksSource } from "../tasksSource";
@@ -42,7 +43,9 @@ export function setUpWritableVault(notes: Record<string, string>): WritableVault
 	onNoteWrite(app, (path, content) => reindex(tasksPlugin, path, content));
 
 	const host = new FakeHost(app);
-	registerRoutes(host.api, { app, tasksSource: new TasksSource(app), today: () => TODAY });
+	const context = { app, tasksSource: new TasksSource(app), today: () => TODAY };
+	registerRoutes(host.api, context);
+	registerMcp(host.api, context);
 	return { app, host, tasksPlugin };
 }
 
