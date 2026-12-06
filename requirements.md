@@ -93,7 +93,7 @@ src/
 scripts/
   deploy.mjs         copies main.js + manifest.json to the vault plugin folder
   version-bump.mjs   run by npm version: syncs manifest.json and versions.json
-.github/workflows/release.yml  verify, build, draft release with main.js + manifest.json
+.github/workflows/release.yml  verify, build, draft release: folder zip, main.js, manifest.json
 ```
 
 ### Task id
@@ -408,7 +408,10 @@ of the host. Nothing in the shipped code, scripts or docs may depend on this vau
   no `repository` field until the GitHub repository exists. `minAppVersion` stays `1.13.1`.
 - `npm version` drives `scripts/version-bump.mjs`; `.npmrc` drops the `v` tag prefix, as Obsidian
   release tags must equal the manifest version. The workflow refuses a tag that does not match
-  and creates a draft release.
+  and creates a draft release. Its assets are `<id>-<version>.zip`, holding the `<id>/` folder
+  (main.js, manifest.json, styles.css if one exists) to extract into `.obsidian/plugins/`, plus
+  main.js and manifest.json on their own for BRAT and manual installs (added after Task 10, at
+  the user's request).
 
 ### Verification
 

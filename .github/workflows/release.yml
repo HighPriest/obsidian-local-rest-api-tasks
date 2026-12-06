@@ -39,9 +39,20 @@ jobs:
             exit 1
           fi
 
+      # The zip holds the plugin's folder, so extracting it into .obsidian/plugins/ installs it.
+      - name: Bundle the plugin folder
+        run: |
+          tag="${GITHUB_REF#refs/tags/}"
+          id="$(node -p "require('./manifest.json').id")"
+          mkdir -p "dist/$id"
+          cp main.js manifest.json "dist/$id/"
+          if [ -f styles.css ]; then cp styles.css "dist/$id/"; fi
+          (cd dist && zip -r "$id-$tag.zip" "$id")
+          echo "BUNDLE=dist/$id-$tag.zip" >> "$GITHUB_ENV"
+
       - name: Create a draft release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           tag="${GITHUB_REF#refs/tags/}"
-          gh release create "$tag" --title "$tag" --draft main.js manifest.json
+          gh release create "$tag" --title "$tag" --draft "$BUNDLE" main.js manifest.json

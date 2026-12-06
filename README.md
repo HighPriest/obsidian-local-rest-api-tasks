@@ -25,9 +25,12 @@ If the installed Local REST API is too old, a notice says which version to updat
 
 ## Install
 
-1. From the latest [release](../../releases), download `main.js` and `manifest.json`.
-2. Copy them to `<vault>/.obsidian/plugins/local-rest-api-tasks/`.
+1. From the latest [release](../../releases), download `local-rest-api-tasks-<version>.zip`.
+2. Extract it into `<vault>/.obsidian/plugins/`. It holds the `local-rest-api-tasks` folder.
 3. In Obsidian, reload plugins and enable **Local REST API: Tasks**.
+
+The release also carries `main.js` and `manifest.json` on their own, for installers such as
+BRAT, or to copy into `<vault>/.obsidian/plugins/local-rest-api-tasks/` by hand.
 
 The plugin registers with Local REST API when that plugin loads, including when it loads later
 (for example, through a lazy-loading plugin).
@@ -245,7 +248,9 @@ npm run deploy
 
 To release, run `npm version <patch|minor|major>`, which updates `manifest.json` and
 `versions.json`, then `git push --follow-tags`. The release workflow tests and builds the tagged
-commit, then drafts a GitHub release with `main.js` and `manifest.json`.
+commit, then drafts a GitHub release with the plugin folder zipped
+(`local-rest-api-tasks-<version>.zip`), `main.js` and `manifest.json`. Publish the draft on
+GitHub when you are ready.
 
 ## License
 
