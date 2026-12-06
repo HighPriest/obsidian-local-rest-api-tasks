@@ -87,19 +87,33 @@ function applyChanges(
 	return updated;
 }
 
+/**
+ * Toggles until a line has `symbol`, as clicking the checkbox repeatedly would, since a status
+ * cycle may pass through others (such as in progress) before done.
+ */
 function completeLine(
 	context: ExtensionContext,
 	lineText: string,
 	path: string,
 	symbol: string,
 ): string[] {
-	const toggled = toggleLine(context, lineText, path);
+	const passedSymbols = [readStatusSymbol(lineText)];
+	let toggled = toggleLine(context, lineText, path);
+	while (toggled.length === 1) {
+		const reachedSymbol = readStatusSymbol(toggled[0]);
+		if (reachedSymbol === symbol || passedSymbols.includes(reachedSymbol)) break;
+		passedSymbols.push(reachedSymbol);
+		toggled = toggleLine(context, toggled[0], path);
+	}
+
 	const reachedSymbols = toggled.map((line) => readStatusSymbol(line));
 	if (toggled.length > 0 && !reachedSymbols.includes(symbol)) {
-		const reached = reachedSymbols.map((reachedSymbol) => `[${reachedSymbol}]`).join(" and ");
+		const passed = [...passedSymbols, ...reachedSymbols]
+			.map((passedSymbol) => `[${passedSymbol}]`)
+			.join(" → ");
 		throw new TaskApiError(
 			TaskErrorCode.StatusNotReachable,
-			`Completing this task with the Tasks toggle gives ${reached}, not [${symbol}].`,
+			`Toggling this task with Tasks goes ${passed} and never reaches [${symbol}].`,
 		);
 	}
 	return toggled;

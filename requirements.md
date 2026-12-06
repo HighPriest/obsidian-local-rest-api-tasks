@@ -277,9 +277,11 @@ Dates are `YYYY-MM-DD` or `null`.
   description unless it already holds them.
 - `PATCH` reads the task's current fields from the Tasks cache, applies the change, re-serializes
   and writes it only if the note's line still hashes to the cached one. `null` clears a field.
-  Completing (target type DONE, current not) serializes the other changes, then toggles that line;
-  if no resulting line has the requested symbol → 409 `status_not_reachable`, note untouched (a
-  `🏁 delete` task's line is removed, as in the editor). Reopening (current DONE, target not)
+  Completing (target type DONE, current not) serializes the other changes, then toggles that line,
+  again and again while one line comes back without the requested symbol (Task 10: the user's
+  cycle is todo → in progress → done). A status seen twice, or a recurrence pair without the
+  symbol → 409 `status_not_reachable`, note untouched (a `🏁 delete` task's line is removed, as in
+  the editor). Reopening (current DONE, target not)
   drops `✅` unless the change sets `dates.done`. Other status changes only change the symbol.
 - `DELETE` counts the lines nested under the task by indentation (tab = 4 columns), trailing
   blank lines excluded: any nested line → 409 `task_has_subtasks` unless `cascade=true`, which
@@ -452,3 +454,13 @@ Manual checks, in addition to the standard verification:
   and `default`, which only the real host's JSON Schema conversion exercises).
 - Toggle a recurring task in a test note: completed line gets `✅`, new line appears.
 - Delete the test note afterwards (with the user's approval).
+
+Found and decided while checking:
+
+- Checked against the running host. The check of a host that loads late rests on
+  the unit test. The user saw no console errors.
+- `task_update` with `status: "x"` on a todo task gave 40932 in a vault whose cycle passes
+  through in progress. The user chose to toggle until the requested status is reached (Task 6
+  rule updated).
+- The host's JSON Schema conversion reuses schemas through `$ref` (`#/properties/...`); valid,
+  left as it is.

@@ -7,4 +7,4 @@
 - [x] Task 7: Write MCP tools
 - [x] Task 8: Refactor into a generic, publishable Local REST API extension that follows the host's conventions
 - [x] Task 9: OpenAPI description, addState and README
-- [ ] Task 10: Verify in the running Obsidian vault
+- [x] Task 10: Verify in the running Obsidian vault

@@ -64,6 +64,8 @@ export class FakeTasksPlugin {
 	data: unknown = {};
 	toggleCalls: ToggleCall[] = [];
 	toggleResult = "";
+	/** Replaces `toggleResult` when a test needs the result to depend on the toggled line. */
+	toggleWith: ((lineText: string) => string) | undefined;
 
 	getTasks(): TasksPluginTask[] {
 		return this.tasks;
@@ -81,7 +83,7 @@ export class FakeTasksPlugin {
 		return {
 			executeToggleTaskDoneCommand: (lineText, path) => {
 				this.toggleCalls.push({ lineText, path });
-				return this.toggleResult;
+				return this.toggleWith ? this.toggleWith(lineText) : this.toggleResult;
 			},
 		};
 	}

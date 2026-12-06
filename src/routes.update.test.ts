@@ -88,7 +88,25 @@ describe("PATCH /tasks/{id}/", () => {
 		expect(tasksPlugin.toggleCalls).toEqual([]);
 	});
 
-	test("answers 409 status_not_reachable when the toggle gives another done status", async () => {
+	test("toggles through the statuses Tasks puts between todo and done", async () => {
+		const line = "- [ ] Pay rent";
+		const { app, host, tasksPlugin } = setUpWritableVault({ "Inbox.md": line });
+		tasksPlugin.toggleWith = (lineText) =>
+			lineText.startsWith("- [ ]")
+				? lineText.replace("[ ]", "[/]")
+				: `${lineText.replace("[/]", "[x]")} ✅ 2026-12-05`;
+
+		const response = await update(host, encodeTaskId("Inbox.md", 1, line), { status: "x" });
+
+		expect(response.status).toBe(200);
+		expect(tasksPlugin.toggleCalls.map((call) => call.lineText)).toEqual([
+			"- [ ] Pay rent",
+			"- [/] Pay rent",
+		]);
+		expect(readNote(app, "Inbox.md")).toBe("- [x] Pay rent ✅ 2026-12-05");
+	});
+
+	test("answers 409 status_not_reachable when the toggle never reaches the status", async () => {
 		const line = "- [ ] Pay rent";
 		const { app, host, tasksPlugin } = setUpWritableVault({ "Inbox.md": line });
 		tasksPlugin.data = DONE_STATUSES;

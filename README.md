@@ -159,8 +159,9 @@ curl -k -H "$AUTH" -H "Content-Type: application/json" -X PATCH "$API/tasks/milk
   -d '{"priority": "none", "dates": {"due": null, "scheduled": "2026-12-08"}}'
 ```
 
-A status change to done goes through the Tasks toggle, so a recurring task also gets its next
-occurrence.
+A status change to done goes through the Tasks toggle, as many times as your status cycle needs
+(todo → in progress → done, say), so a recurring task also gets its next occurrence. If the
+cycle never reaches the requested status, the update answers `409` (`40932`).
 
 ### Toggle and delete
 
