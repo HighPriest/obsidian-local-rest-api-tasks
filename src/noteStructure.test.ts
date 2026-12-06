@@ -15,10 +15,16 @@ describe("findInsertionIndex", () => {
 		expect(findInsertionIndex(lines, "Tasks")).toBe(3);
 	});
 
-	test("includes subsections in the section", () => {
+	test("appends to the heading's own text, before its first subheading", () => {
+		const lines = ["# Tasks", "- [ ] a", "", "## Morning", "- [ ] b", "## Evening", "- [ ] c"];
+
+		expect(findInsertionIndex(lines, "Tasks")).toBe(2);
+	});
+
+	test("writes right below a heading that starts with a subheading", () => {
 		const lines = ["## Tasks", "### Work", "- [ ] a", "## Notes"];
 
-		expect(findInsertionIndex(lines, "Tasks")).toBe(3);
+		expect(findInsertionIndex(lines, "Tasks")).toBe(1);
 	});
 
 	test("writes right below a heading whose section is empty", () => {

@@ -4,13 +4,13 @@ import type { SortKey } from "./parseTaskQuery";
 
 type TaskComparator = (first: TaskDto, second: TaskDto) => number;
 
-const PRIORITY_RANK: Record<TaskPriority, number> = {
-	highest: 0,
-	high: 1,
-	medium: 2,
-	none: 3,
-	low: 4,
-	lowest: 5,
+const PRIORITY_WEIGHT: Record<TaskPriority, number> = {
+	lowest: 0,
+	low: 1,
+	none: 2,
+	medium: 3,
+	high: 4,
+	highest: 5,
 };
 
 const STATUS_TYPE_ORDER = [
@@ -37,7 +37,7 @@ function compareBySortKey(first: TaskDto, second: TaskDto, { field, descending }
 	const direction = descending ? -1 : 1;
 	switch (field) {
 		case "priority":
-			return direction * (PRIORITY_RANK[first.priority] - PRIORITY_RANK[second.priority]);
+			return direction * (PRIORITY_WEIGHT[first.priority] - PRIORITY_WEIGHT[second.priority]);
 		case "urgency":
 			return compareMissingLast(first.urgency, second.urgency, direction);
 		case "status":

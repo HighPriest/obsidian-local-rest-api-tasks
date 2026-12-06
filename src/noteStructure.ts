@@ -11,7 +11,8 @@ interface Heading {
 
 /**
  * Returns the line index a new line goes to: after the last line with content in the heading's
- * section, or in the whole note when no heading is given; null when the heading is missing.
+ * own text, before its first subheading, or in the whole note when no heading is given; null when
+ * the heading is missing.
  */
 export function findInsertionIndex(lines: string[], heading: string | undefined): number | null {
 	if (heading === undefined) return afterLastContent(lines, 0, lines.length);
@@ -24,9 +25,7 @@ export function findInsertionIndex(lines: string[], heading: string | undefined)
 	const target = headings.find((candidate) => candidate.text.toLowerCase() === wanted);
 	if (!target) return null;
 
-	const next = headings.find(
-		(candidate) => candidate.index > target.index && candidate.level <= target.level,
-	);
+	const next = headings.find((candidate) => candidate.index > target.index);
 	return afterLastContent(lines, target.index, next?.index ?? lines.length);
 }
 

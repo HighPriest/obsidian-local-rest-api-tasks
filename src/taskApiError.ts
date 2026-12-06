@@ -20,6 +20,12 @@ export enum TaskErrorCode {
 	TasksCacheCold = 50331,
 }
 
+/** The host's error shape. */
+export interface TaskErrorBody {
+	message: string;
+	errorCode: number;
+}
+
 export class TaskApiError extends Error {
 	constructor(
 		readonly errorCode: TaskErrorCode,
@@ -32,6 +38,10 @@ export class TaskApiError extends Error {
 
 	get status(): number {
 		return Math.floor(this.errorCode / 100);
+	}
+
+	toBody(): TaskErrorBody {
+		return { message: this.message, errorCode: this.errorCode };
 	}
 }
 

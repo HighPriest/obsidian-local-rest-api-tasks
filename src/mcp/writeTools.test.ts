@@ -1,5 +1,5 @@
 import { encodeTaskId } from "../taskId";
-import { callTool, errorText } from "../testing/mcpTools";
+import { callTool, toolError } from "../testing/mcpTools";
 import { readNote } from "../testing/mockVault";
 import { setUpWritableVault } from "../testing/writableVault";
 import {
@@ -83,7 +83,10 @@ describe("task_create", () => {
 		});
 
 		expect(result.isError).toBe(true);
-		expect(errorText(result)).toBe("Give either path or dailyNote, not both.");
+		expect(toolError(result)).toEqual({
+			message: "Give either path or dailyNote, not both.",
+			errorCode: 40032,
+		});
 	});
 });
 
@@ -110,7 +113,10 @@ describe("task_update", () => {
 			description: "Buy bread",
 		});
 
-		expect(errorText(result)).toMatch(/changed since its id was issued/);
+		expect(toolError(result)).toEqual({
+			message: expect.stringMatching(/changed since its id was issued/),
+			errorCode: 40930,
+		});
 	});
 });
 
@@ -179,7 +185,10 @@ describe("task_delete", () => {
 
 		const { result } = await callTool(host, DELETE_TASK_TOOL, { id });
 
-		expect(errorText(result)).toMatch(/^The task has 1 nested line/);
+		expect(toolError(result)).toEqual({
+			message: expect.stringMatching(/^The task has 1 nested line/),
+			errorCode: 40933,
+		});
 		expect(readNote(app, "Inbox.md")).toBe(note);
 	});
 

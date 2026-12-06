@@ -117,7 +117,7 @@ comma-separating them, repeat the parameter: `?path=Work/&path=Home/`.
 | `hasDate` | Dates every task must have: `due`, `scheduled`, `start`, `created`, `done`, `cancelled`, comma-separated |
 | `noDate` | Dates no task may have, as `hasDate` takes them; a date in both answers `400` |
 | `respectGlobalQuery` | Apply the path exclusions of the Tasks global query (default `true`) |
-| `sort` | `due`, `scheduled`, `start`, `created`, `done`, `cancelled`, `happens` (the earliest of due, scheduled and start), `priority`, `urgency` (Tasks' score; `-urgency` puts the most urgent first, as Tasks sorts), `status` (in progress, todo, on hold, done, cancelled, non-task), `description`, `path`; prefix `-` for descending. Tasks without the value come last either way |
+| `sort` | `due`, `scheduled`, `start`, `created`, `done`, `cancelled`, `happens` (the earliest of due, scheduled and start), `priority` (`-priority` puts the highest first, as Tasks sorts), `urgency` (Tasks' score; `-urgency` puts the most urgent first, as Tasks sorts), `status` (in progress, todo, on hold, done, cancelled, non-task), `description`, `path`; prefix `-` for descending. Tasks without the value come last either way |
 | `fields` | Task fields to return, comma-separated, e.g. `description,status,dates`; `id` is always returned |
 | `limit`, `offset` | Paging; `limit` is 1–1000 (default 100) |
 
@@ -194,7 +194,8 @@ The note routes take `fields` as the list does.
 
 Give the note as `path` or as `dailyNote` (a date). A daily note must already exist; its path
 comes from the Daily Notes core plugin settings. Without `heading`, the task goes under the
-daily note heading in a daily note, else at the end of the note.
+daily note heading in a daily note, else at the end of the note. Under a heading, it goes after
+the heading's own lines, before its first subheading.
 
 ```sh
 curl -k -H "$AUTH" -H "Content-Type: application/json" -X POST "$API/tasks/" \
@@ -320,7 +321,8 @@ Results are compact JSON, kept small enough for MCP clients:
   and also sets `truncated`. `task_summary` drops its smallest groups.
 - To count tasks, call `task_summary` rather than paging through `task_list`.
 
-A failed call returns an `isError` result whose text says what went wrong.
+A failed call returns an `isError` result whose text is the error as JSON,
+`{"message": "…", "errorCode": 40930}`, with the codes listed under [Errors](#errors).
 
 ## Errors
 

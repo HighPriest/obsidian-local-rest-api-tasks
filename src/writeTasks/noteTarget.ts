@@ -20,7 +20,7 @@ export function resolveNoteTarget(context: ExtensionContext, input: NoteTargetIn
 	};
 }
 
-/** Inserts the lines at the end of the target's heading section; the result is their index. */
+/** Inserts the lines under the target's heading, before its first subheading; the result is their index. */
 export function insertAtTarget(
 	fileText: string,
 	target: NoteTarget,

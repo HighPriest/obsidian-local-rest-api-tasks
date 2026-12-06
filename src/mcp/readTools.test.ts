@@ -4,7 +4,7 @@ import { encodeTaskId } from "../taskId";
 import type { TasksPluginTask } from "../tasksSource";
 import { FakeHost } from "../testing/fakeHost";
 import { fakeDate, FakeTasksPlugin, makeTask, TODO_STATUS } from "../testing/fakeTasksPlugin";
-import { callTool, errorText } from "../testing/mcpTools";
+import { callTool, errorText, toolError } from "../testing/mcpTools";
 import { addNote } from "../testing/mockVault";
 import { makeContext } from "../testing/testContext";
 import { RESULT_CHARACTER_BUDGET } from "./fitToBudget";
@@ -153,7 +153,10 @@ describe("task_list", () => {
 		const { result } = await callTool(host, LIST_TASKS_TOOL, { dueBefore: "next week" });
 
 		expect(result.isError).toBe(true);
-		expect(errorText(result)).toMatch(/^dueBefore: must be YYYY-MM-DD, today/);
+		expect(toolError(result)).toEqual({
+			message: expect.stringMatching(/^dueBefore: must be YYYY-MM-DD, today/),
+			errorCode: 40030,
+		});
 	});
 
 	test("reports a cold Tasks cache as a tool error", async () => {
@@ -163,7 +166,10 @@ describe("task_list", () => {
 		const { result } = await callTool(host, LIST_TASKS_TOOL);
 
 		expect(result.isError).toBe(true);
-		expect(errorText(result)).toBe("The Tasks plugin is still indexing the vault.");
+		expect(toolError(result)).toEqual({
+			message: "The Tasks plugin is still indexing the vault.",
+			errorCode: 50331,
+		});
 	});
 });
 
@@ -200,7 +206,10 @@ describe("task_get", () => {
 		const { result } = await callTool(host, GET_TASK_TOOL, { id: "missing" });
 
 		expect(result.isError).toBe(true);
-		expect(errorText(result)).toBe('No task has the Tasks id "missing".');
+		expect(toolError(result)).toEqual({
+			message: 'No task has the Tasks id "missing".',
+			errorCode: 40431,
+		});
 	});
 });
 

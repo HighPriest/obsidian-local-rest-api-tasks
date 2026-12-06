@@ -1,5 +1,6 @@
 import type { McpToolDefinition, McpToolResult } from "obsidian-local-rest-api";
 
+import type { TaskErrorBody } from "../taskApiError";
 import type { FakeHost } from "./fakeHost";
 
 export interface ToolCall {
@@ -27,4 +28,8 @@ export async function callTool(
 export function errorText(result: McpToolResult): string {
 	const [content] = result.content;
 	return content.type === "text" ? content.text : "";
+}
+
+export function toolError(result: McpToolResult): TaskErrorBody {
+	return JSON.parse(errorText(result));
 }

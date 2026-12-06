@@ -28,6 +28,6 @@ export async function runTool(produce: () => unknown): Promise<McpToolResult> {
 	} catch (error) {
 		const apiError = asTaskApiError(error);
 		if (!apiError) throw error;
-		return { isError: true, content: [{ type: "text", text: apiError.message }] };
+		return { isError: true, content: [{ type: "text", text: toToolText(apiError.toBody()) }] };
 	}
 }

@@ -299,8 +299,9 @@ Every feature lands in REST, MCP, OpenAPI and README together:
   `{ deleted: [{ line, raw }] }`.
 - `status` must be a configured status symbol, else 400 `unknown_status`.
 - `POST` writes a top-level `- [ ]` line after the last non-blank line of the heading's section
-  (subsections included) or of the note. Headings match case-insensitively, a leading `#` run in
-  the input is ignored, and frontmatter and fenced code are skipped. `tags` are appended to the
+  (subsections included; since Task 21, before the first subheading) or of the note. Headings
+  match case-insensitively, a leading `#` run in the input is ignored, and frontmatter and fenced
+  code are skipped. `tags` are appended to the
   description unless it already holds them.
 - `PATCH` reads the task's current fields from the Tasks cache, applies the change, re-serializes
   and writes it only if the note's line still hashes to the cached one. `null` clears a field.
@@ -763,3 +764,53 @@ vault (6623 tasks), following `.local/mcp-live-test.md` (git-ignored):
 - Left as is: a heading indented by one to three spaces counts as a heading for create and move,
   but not for the task's `heading`, which comes from Tasks' `precedingHeader`.
 - Still to do: the REST routes and `/tasks/summary/` through curl, and `/openapi.yaml` rendering.
+
+## Task 19: `-priority` puts the highest priority first, as `-urgency` does
+
+Found by the live MCP test (Task 18): `sort=-priority` put the lowest priority first, while
+`-urgency` puts the most urgent first and README's own example `sort=due,-priority` means
+"highest priority first".
+
+- The `priority` sort key orders by the priority's weight, lowest to highest: `lowest`, `low`,
+  `none`, `medium`, `high`, `highest`. `-priority` gives Tasks' `sort by priority` order,
+  highest first, as `-urgency` gives Tasks' urgency order.
+- This changes the meaning of `sort=priority` for 1.0.0 clients, an exception to the shared
+  rules for Tasks 11–17. Tasks 19–21 still ship in a minor release (1.1.0), whose release notes
+  name the three changes.
+
+## Task 20: MCP tool errors carry the error code
+
+Found by the live MCP test: a failed tool call answered only the message, so a client could not
+tell a stale id (`40930`, list again) from a missing heading (`40034`), while each failed batch
+operation already carries its `errorCode`.
+
+- A `TaskApiError` becomes an `isError` result whose text is the JSON `{ message, errorCode }`,
+  the shape of a REST error body and of a failed batch operation's `error`. This replaces Task
+  8's decision to answer with the plain message text.
+- Errors that are not a `TaskApiError` still reach the client through the host, as before.
+- This changes the error text 1.0.0 clients see; it ships in the minor release with Task 19.
+
+## Task 21: A task written under a heading goes before the heading's first subheading
+
+Found by the live MCP test: in a daily note whose `# Tasks` heading holds `## Morning` …
+`## Evening`, every task created or moved without a heading landed at the end of the last
+subsection, under `Evening`.
+
+- Create and move with a heading insert after the last non-blank line of the heading's own
+  text, before its first subheading. A heading without subheadings keeps its whole section, as
+  now. A missing heading is still `40034`; with no heading, the task still goes to the end of the
+  note.
+- This moves where 1.0.0 clients' tasks land; it ships in the minor release with Task 19.
+
+## Task 22: The live MCP test plan follows the configured status cycle
+
+`.local/mcp-live-test.md` (git-ignored) assumed a toggle takes a todo task to done. With a
+status cycle such as ` ` → `/` → `x`, the batch toggle in step 8.1 only reached in progress,
+so recurrence was never tested.
+
+- Step 8.1 completes the recurring task with `update` and `status` set to the done symbol from
+  step 0.2, which goes through the Tasks toggle, and toggles another task to check that a toggle
+  gives the next status in the cycle.
+- Error checks expect the `{ message, errorCode }` text from Task 20, and the daily-note move
+  the placement from Task 21.
+- Step 0.3 warns that the notes must be pasted without the plan's code-block indentation.

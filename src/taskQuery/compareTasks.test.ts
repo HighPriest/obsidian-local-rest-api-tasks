@@ -41,13 +41,32 @@ describe("compareTasks", () => {
 		expect(sortedLocations(tasks, "-due")).toEqual(["b.md:1", "c.md:1", "a.md:2", "a.md:6"]);
 	});
 
-	test("orders by priority from highest to lowest", () => {
+	test("orders by priority from lowest to highest", () => {
 		expect(sortedLocations(tasks, "priority")).toEqual([
+			"b.md:1",
+			"a.md:2",
+			"a.md:6",
+			"c.md:1",
+		]);
+	});
+
+	test("puts the highest priority first when descending, as Tasks sorts", () => {
+		expect(sortedLocations(tasks, "-priority")).toEqual([
 			"c.md:1",
 			"a.md:6",
 			"a.md:2",
 			"b.md:1",
 		]);
+	});
+
+	test("orders no priority between low and medium", () => {
+		const prioritized = [
+			task("a.md", 0, null, "2"),
+			task("b.md", 0, null, "3"),
+			task("c.md", 0, null, "4"),
+		];
+
+		expect(sortedLocations(prioritized, "priority")).toEqual(["c.md:1", "b.md:1", "a.md:1"]);
 	});
 
 	test("breaks ties with the next sort key", () => {

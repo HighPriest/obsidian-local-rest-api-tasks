@@ -1,7 +1,7 @@
 import { type BatchOperation, bodyOf, parseBatchInput } from "../batchInput";
 import type { ExtensionContext } from "../context";
 import { ensureTasksReady, getNoteFile } from "../resolveTask";
-import { asTaskApiError, TaskErrorCode } from "../taskApiError";
+import { asTaskApiError, type TaskErrorBody, TaskErrorCode } from "../taskApiError";
 import { encodeTaskId, hashLine } from "../taskId";
 import type { WrittenLine } from "../waitForCachedTasks";
 import { findHashedLine, readLines } from "../writer";
@@ -14,7 +14,7 @@ import { writeUpdateTask } from "./updateTask";
 
 export type BatchOperationResult =
 	| ({ index: number; ok: true } & (TaskWriteResult | TaskDeleteResult))
-	| { index: number; ok: false; error: { message: string; errorCode: number } }
+	| { index: number; ok: false; error: TaskErrorBody }
 	| { index: number; skipped: true };
 
 export interface BatchResult {
@@ -79,9 +79,9 @@ function runOperation(
 	}
 }
 
-function toOperationError(error: unknown): { message: string; errorCode: number } {
+function toOperationError(error: unknown): TaskErrorBody {
 	const apiError = asTaskApiError(error);
-	if (apiError) return { message: apiError.message, errorCode: apiError.errorCode };
+	if (apiError) return apiError.toBody();
 	const message = error instanceof Error ? error.message : String(error);
 	return { message, errorCode: TaskErrorCode.OperationFailed };
 }
