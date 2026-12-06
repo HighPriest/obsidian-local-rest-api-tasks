@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TaskApiError } from "./taskApiError";
+import { TaskApiError, type TaskErrorCode } from "./taskApiError";
 
 export const isoDate = z
 	.string()
@@ -12,7 +12,7 @@ export const booleanFlag = z.enum(["true", "false"]).transform((flag) => flag ==
 export function parseOrThrow<Schema extends z.ZodTypeAny>(
 	schema: Schema,
 	input: unknown,
-	errorCode: string,
+	errorCode: TaskErrorCode,
 ): z.output<Schema> {
 	const parsed = schema.safeParse(input);
 	if (parsed.success) return parsed.data;
@@ -20,7 +20,7 @@ export function parseOrThrow<Schema extends z.ZodTypeAny>(
 	const problems = parsed.error.issues.map(
 		(issue) => `${issue.path.join(".") || "input"}: ${issue.message}`,
 	);
-	throw new TaskApiError(400, errorCode, problems.join("; "));
+	throw new TaskApiError(errorCode, problems.join("; "));
 }
 
 function isCalendarDate(date: string): boolean {

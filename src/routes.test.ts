@@ -1,15 +1,13 @@
 import { App } from "obsidian";
 import request from "supertest";
 
-import type { ExtensionContext } from "./context";
 import { registerRoutes, STATUSES_PATH, TASKS_PATH } from "./routes";
 import { encodeTaskId } from "./taskId";
-import { TasksSource, type TasksPluginTask } from "./tasksSource";
+import type { TasksPluginTask } from "./tasksSource";
 import { API_KEY, FakeHost } from "./testing/fakeHost";
 import { FakeTasksPlugin, makeTask } from "./testing/fakeTasksPlugin";
 import { addNote } from "./testing/mockVault";
-
-const TODAY = "2026-12-05";
+import { makeContext, TODAY } from "./testing/testContext";
 
 interface TestSetup {
 	host: FakeHost;
@@ -24,12 +22,7 @@ function setUp(tasks: TasksPluginTask[] = [], notePaths = ["Inbox.md"]): TestSet
 	tasksPlugin.install(app);
 
 	const host = new FakeHost(app);
-	const context: ExtensionContext = {
-		app,
-		tasksSource: new TasksSource(app),
-		today: () => TODAY,
-	};
-	registerRoutes(host.api, context);
+	registerRoutes(host.api, makeContext(app));
 	return { host, tasksPlugin };
 }
 
@@ -81,7 +74,7 @@ describe("GET /tasks/", () => {
 		const response = await get(host, `${TASKS_PATH}?dueBefore=tomorrow`);
 
 		expect(response.status).toBe(400);
-		expect(response.body).toEqual({ error: "invalid_query", message: expect.any(String) });
+		expect(response.body).toEqual({ message: expect.any(String), errorCode: 40030 });
 	});
 
 	test("answers 503 with Retry-After while the Tasks cache is cold", async () => {
@@ -92,18 +85,18 @@ describe("GET /tasks/", () => {
 
 		expect(response.status).toBe(503);
 		expect(response.headers["retry-after"]).toBe("5");
-		expect(response.body.error).toBe("tasks_cache_cold");
+		expect(response.body.errorCode).toBe(50331);
 	});
 
 	test("answers 503 when the Tasks plugin is not loaded", async () => {
 		const app = new App();
 		const host = new FakeHost(app);
-		registerRoutes(host.api, { app, tasksSource: new TasksSource(app), today: () => TODAY });
+		registerRoutes(host.api, makeContext(app));
 
 		const response = await get(host, TASKS_PATH);
 
 		expect(response.status).toBe(503);
-		expect(response.body.error).toBe("tasks_unavailable");
+		expect(response.body.errorCode).toBe(50330);
 	});
 
 	test("requires the API key", async () => {
@@ -175,7 +168,7 @@ describe("GET /tasks/{id}/", () => {
 		const response = await get(host, taskPath(encodeTaskId("Inbox.md", 1, "- [ ] Buy milk")));
 
 		expect(response.status).toBe(409);
-		expect(response.body.error).toBe("stale_task_id");
+		expect(response.body.errorCode).toBe(40930);
 	});
 
 	test("answers 404 when the note no longer exists", async () => {
@@ -184,7 +177,7 @@ describe("GET /tasks/{id}/", () => {
 		const response = await get(host, taskPath(encodeTaskId("Gone.md", 1, "- [ ] x")));
 
 		expect(response.status).toBe(404);
-		expect(response.body.error).toBe("note_not_found");
+		expect(response.body.errorCode).toBe(40430);
 	});
 
 	test("answers 404 for an unknown Tasks id", async () => {
@@ -193,7 +186,7 @@ describe("GET /tasks/{id}/", () => {
 		const response = await get(host, taskPath("missing"));
 
 		expect(response.status).toBe(404);
-		expect(response.body.error).toBe("task_not_found");
+		expect(response.body.errorCode).toBe(40431);
 	});
 
 	test("answers 409 when two tasks share a Tasks id", async () => {
@@ -205,7 +198,7 @@ describe("GET /tasks/{id}/", () => {
 		const response = await get(host, taskPath("dup"));
 
 		expect(response.status).toBe(409);
-		expect(response.body.error).toBe("ambiguous_task_id");
+		expect(response.body.errorCode).toBe(40931);
 	});
 
 	test("answers 400 for a malformed id", async () => {
@@ -214,7 +207,7 @@ describe("GET /tasks/{id}/", () => {
 		const response = await get(host, taskPath("not a valid id"));
 
 		expect(response.status).toBe(400);
-		expect(response.body.error).toBe("invalid_task_id");
+		expect(response.body.errorCode).toBe(40031);
 	});
 });
 

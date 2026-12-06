@@ -13,14 +13,15 @@ server configured in Claude Code, a separate server whose `obsidian_*` tools cal
 
 | Thing | Value |
 |---|---|
-| Host plugin | `obsidian-local-rest-api` 5.6.0, extension API version 4 |
-| Tasks plugin | `obsidian-tasks-plugin` 8.6.0, `taskFormat: tasksPluginEmoji` |
+| Host plugin | `obsidian-local-rest-api` ≥ 5.3.0 (extension API 3); developed against 5.6.0 (API 4) |
+| Tasks plugin | `obsidian-tasks-plugin`, developed against 8.6.0, emoji task format |
 | Reference | https://github.com/coddingtonbear/obsidian-local-rest-api-sample-api-extension (branch `master`) |
-| Vault | `/path/to/vault` |
-| Deploy target | `<vault>\.obsidian\plugins\local-rest-api-tasks\` (`main.js`, `manifest.json` only) |
-| Toolchain | Node 26, npm 11 |
+| Development vault | `OBSIDIAN_VAULT`, or the path in the git-ignored `.local/vault-path` |
+| Deploy target | `<vault>/.obsidian/plugins/local-rest-api-tasks/` (`main.js`, `manifest.json` only) |
+| Toolchain | Node 22 or later (CI uses 22; developed on 26), npm |
 
-A plugin loader such as `lazy-plugins` can load the host and Tasks after this plugin.
+Plugin loaders such as `lazy-plugins` can load the host and Tasks after this plugin, so it must
+register whenever the host announces itself.
 
 ## Global Guidelines
 
@@ -39,9 +40,11 @@ A plugin loader such as `lazy-plugins` can load the host and Tasks after this pl
 - Write test first for every pure module (ids, filters, serializer, writer, DTO mapping).
 - The extension enforces no vault policy guards. Clients decide where they may write.
 - Never replace a whole file to change a task. Edit lines inside `app.vault.process()`.
-- Errors return JSON `{ error, message }` with a fitting status code: 400 bad input,
-  404 unknown task or file, 409 stale task, 503 Tasks plugin missing or cache cold
-  (with `Retry-After`).
+- Errors return JSON `{ message, errorCode }` in the host's scheme, with a fitting status code:
+  400 bad input, 404 unknown task or file, 409 stale task, 503 Tasks plugin missing or cache cold
+  (with `Retry-After`). The task sections below name errors by their original snake_case names;
+  Task 8's table maps each to its numeric code (`stale_task_id` → `StaleTaskId`, 40930).
+- MCP tools are named `task_*` since Task 8; earlier sections use the original `tasks_*` names.
 
 ## Verification & Definition of Done
 
@@ -65,7 +68,9 @@ Task 10 adds the manual checks listed in its section.
 ```
 src/
   main.ts            lifecycle: wait for the host, getAPI(), unregister on unload
-  context.ts         what routes and MCP tools receive: app, tasksSource, today()
+  context.ts         what routes and MCP tools receive: app, tasksSource, today(), settings()
+  settings.ts        extension settings and their defaults
+  settingTab.ts      the settings tab
   tasksSource.ts     wraps the Tasks plugin: getTasks(), getState(), statuses, global query, toggle
   taskDto.ts         maps an internal Task to the stable JSON shape
   taskId.ts          encodes and decodes task ids
@@ -86,6 +91,8 @@ src/
   openapi.ts         OpenAPI description
 scripts/
   deploy.mjs         copies main.js + manifest.json to the vault plugin folder
+  version-bump.mjs   run by npm version: syncs manifest.json and versions.json
+.github/workflows/release.yml  verify, build, draft release with main.js + manifest.json
 ```
 
 ### Task id
@@ -256,8 +263,7 @@ Dates are `YYYY-MM-DD` or `null`.
   `status`. A missing heading → 400. A missing daily note → 404 (no note creation).
 - `PATCH /tasks/{id}`: partial fields. A change to a DONE-type status goes through toggle.
 - `DELETE /tasks/{id}`: 409 if the task has subtasks, unless `?cascade=true`.
-- Daily note path follows the vault's convention (e.g. `Journal/YYYY-MM-DD.md`), read from the
-  Daily Notes core plugin settings when available.
+- Daily note path comes from the Daily Notes core plugin settings (e.g. `Journal/YYYY-MM-DD.md`).
 - Bodies are JSON (`Content-Type: application/json`, parsed by the host). Field names mirror the
   task JSON: `status` is a symbol, `dates` an object of `YYYY-MM-DD` or `null`, `onCompletion`
   `keep|delete`, `taskId`/`dependsOn` Tasks ids. Unknown fields → 400 `invalid_body`. `POST`
@@ -279,7 +285,6 @@ Dates are `YYYY-MM-DD` or `null`.
   removes them too. `cascade` other than `true|false` → 400 `invalid_query`.
 - The daily note path comes from the Daily Notes core plugin's `folder` and `format` (formatted
   with Obsidian's moment); without those settings, Obsidian's defaults (vault root, `YYYY-MM-DD`).
-  For example, `Journal/YYYY-MM-DD.md`.
 - Dates are checked to be calendar dates (`2026-02-30` → 400), in the list query too.
 
 ## Task 7: Write MCP tools
@@ -308,8 +313,8 @@ of the host. Nothing in the shipped code, scripts or docs may depend on this vau
 - Respect the Tasks settings any vault may use, with tests:
   - `globalFilter`: a created task gets the filter if its description lacks it, else Tasks would
     not see the line as a task.
-  - `removeGlobalFilter`: Tasks then leaves the filter out of `description`, so an update must put
-    it back when re-serializing, or the task disappears.
+  - `removeGlobalFilter` only hides the filter when Tasks renders; `description` still holds it,
+    so an update keeps it. A test pins this down.
   - `setCreatedDate`: a created task gets `➕ today` unless `dates.created` is given.
   - Read them through `tasksSource.ts`, feature-detected like the other settings.
 - `scripts/deploy.mjs` has no built-in vault path: it takes `OBSIDIAN_VAULT`, or the path in the
@@ -325,6 +330,38 @@ of the host. Nothing in the shipped code, scripts or docs may depend on this vau
 - Before changing anything, read the host's source at the release this extension targets
   (routes, error handling, MCP tool definitions, OpenAPI) and record the conventions below in
   this section, with the version they were read from.
+- Recorded from Local REST API 5.6.0 (upstream release, extension API 4; npm 5.3.0 documents
+  API 3):
+  - REST errors are `{ message, errorCode }`; the status is `errorCode / 100`. Codes are grouped
+    in tens per feature area (`4005x` patch headers, `4046x` events, `4092x` move). The task
+    area takes the unused `x3x` block, listed below.
+  - REST success: 201 with a JSON body when something is created (event listeners), else 200.
+  - MCP tool names are `<area>_<verb>`, mostly singular (`vault_read`, `tag_list`,
+    `command_execute`, `active_file_get_path`). Every tool states all four annotation hints.
+    Results are pretty-printed JSON text (`JSON.stringify(data, null, 2)`).
+  - Built-in tools throw on failure, and the SDK turns the error message into an `isError`
+    result; the extension docs recommend returning `isError` from definition-form tools for
+    recoverable failures. Both reach the client as `isError` with plain message text.
+  - Tasks keeps the global filter in `description` and strips it only when rendering; its edit
+    modal prepends the filter on save (`addGlobalFilterOnSave`).
+- Task error codes:
+
+  | Code | Name | Status meaning |
+  |---|---|---|
+  | 40030 | InvalidQuery | list query or delete options invalid |
+  | 40031 | InvalidTaskId | neither a task id nor a Tasks id |
+  | 40032 | InvalidBody | create/update body invalid |
+  | 40033 | UnknownStatus | status symbol not configured in Tasks |
+  | 40034 | HeadingNotFound | create: heading missing in the note |
+  | 40430 | NoteNotFound | note does not exist |
+  | 40431 | TaskNotFound | no task has that Tasks id |
+  | 40930 | StaleTaskId | task line changed since the id was issued |
+  | 40931 | AmbiguousTaskId | several tasks share the Tasks id |
+  | 40932 | StatusNotReachable | toggle does not reach the requested done status |
+  | 40933 | TaskHasSubtasks | delete without cascade on a task with nested lines |
+  | 50330 | TasksUnavailable | Tasks plugin missing or unsupported |
+  | 50331 | TasksCacheCold | Tasks still indexing (`Retry-After`) |
+
 - Errors: answer in the host's shape, `{ message, errorCode }`, with numeric codes in its
   scheme (HTTP status × 100 + a running number, e.g. `40901`). Keep one table mapping each code
   to its name and meaning in `taskApiError.ts`, and document it. MCP tool errors use whatever text
@@ -353,11 +390,28 @@ of the host. Nothing in the shipped code, scripts or docs may depend on this vau
 - Creating the GitHub repository, pushing and publishing a release are the user's steps; this
   task only prepares the files.
 
+### Decisions made while building it
+
+- Stale ids stay 409 (`StaleTaskId`). The host's 412 belongs to its `If-Match` header; a task
+  id is not a request precondition.
+- Tool errors keep returning `isError` results, now with the plain message text.
+- `idempotentHint` is `false` for all write tools: repeating a call meets a stale id or adds a
+  second task.
+- The settings tab has one setting, the daily note heading; Tasks' own settings (global filter,
+  created date) are read from Tasks, not duplicated.
+- Required host: 5.3.0 (`MINIMUM_HOST_VERSION`, named in the Notice), the first release whose
+  published package documents extension API 3. Task 9 raises it with API 4.
+- `manifest.json`/`package.json` keep the author `HighPriest` until the user chooses otherwise;
+  no `repository` field until the GitHub repository exists. `minAppVersion` stays `1.13.1`.
+- `npm version` drives `scripts/version-bump.mjs`; `.npmrc` drops the `v` tag prefix, as Obsidian
+  release tags must equal the manifest version. The workflow refuses a tag that does not match
+  and creates a draft release.
+
 ### Verification
 
 - The standard Definition of Done.
 - A search over `src/`, `scripts/`, `mocks/`, `manifest.json`, `package.json` and README for the
-  development vault's path or folder names finds nothing.
+  development vault's path or folder names finds nothing. (The author name is the user's choice.)
 - The release workflow passes `actionlint` (or is checked by hand if it is not installed).
 
 ## Task 9: OpenAPI description, addState and README

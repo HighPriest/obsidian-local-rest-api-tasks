@@ -85,6 +85,13 @@ const statusConfigurationSchema = z.object({
 
 const globalQuerySettingsSchema = z.object({ globalQuery: z.string() });
 
+const newTaskSettingsSchema = z.object({
+	globalFilter: z.string().catch(""),
+	setCreatedDate: z.boolean().catch(false),
+});
+
+export type NewTaskSettings = z.output<typeof newTaskSettingsSchema>;
+
 const statusSettingsSchema = z.object({
 	statusSettings: z.object({
 		coreStatuses: z.array(statusConfigurationSchema).default([]),
@@ -117,6 +124,12 @@ export class TasksSource {
 			nextSymbol: status.nextStatusSymbol,
 		}));
 		return configured.length > 0 ? configured : DEFAULT_STATUSES;
+	}
+
+	/** The Tasks settings that shape a new task line: its global filter and the `➕` date. */
+	async newTaskSettings(): Promise<NewTaskSettings> {
+		const settings = newTaskSettingsSchema.safeParse(await this.getPlugin().loadData());
+		return settings.success ? settings.data : { globalFilter: "", setCreatedDate: false };
 	}
 
 	async globalQuery(): Promise<string> {

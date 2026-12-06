@@ -58,6 +58,44 @@ describe("POST /tasks/", () => {
 		);
 	});
 
+	test("writes under the daily note heading set in the settings", async () => {
+		const { app, host, settings } = setUpWritableVault({
+			"2026-12-06.md": "## Tasks\n## Next actions\n",
+		});
+		settings.dailyNoteHeading = "Next actions";
+
+		await create(host, { dailyNote: "2026-12-06", description: "b" });
+
+		expect(readNote(app, "2026-12-06.md")).toBe("## Tasks\n## Next actions\n- [ ] b\n");
+	});
+
+	test("prepends the Tasks global filter when the description lacks it", async () => {
+		const { app, host, tasksPlugin } = setUpWritableVault({ "Inbox.md": "" });
+		tasksPlugin.data = { globalFilter: "#task" };
+
+		await create(host, { path: "Inbox.md", description: "Buy milk" });
+		await create(host, { path: "Inbox.md", description: "Call mum #task" });
+
+		expect(readNote(app, "Inbox.md")).toBe("- [ ] #task Buy milk\n- [ ] Call mum #task\n");
+	});
+
+	test("adds today's created date when Tasks sets created dates", async () => {
+		const { app, host, tasksPlugin } = setUpWritableVault({ "Inbox.md": "" });
+		tasksPlugin.data = { setCreatedDate: true };
+
+		await create(host, { path: "Inbox.md", description: "a" });
+		await create(host, {
+			path: "Inbox.md",
+			description: "b",
+			dates: { created: "2026-12-01" },
+		});
+		await create(host, { path: "Inbox.md", description: "c", dates: { created: null } });
+
+		expect(readNote(app, "Inbox.md")).toBe(
+			"- [ ] a ➕ 2026-12-05\n- [ ] b ➕ 2026-12-01\n- [ ] c\n",
+		);
+	});
+
 	test("writes under the given heading, keeping the note's CRLF line breaks", async () => {
 		const { app, host } = setUpWritableVault({ "Inbox.md": "## Later\r\n## Soon\r\n" });
 
@@ -76,7 +114,7 @@ describe("POST /tasks/", () => {
 		});
 
 		expect(response.status).toBe(400);
-		expect(response.body.error).toBe("heading_not_found");
+		expect(response.body.errorCode).toBe(40034);
 		expect(readNote(app, "Inbox.md")).toBe("## Notes\n");
 	});
 
@@ -86,7 +124,7 @@ describe("POST /tasks/", () => {
 		const response = await create(host, { dailyNote: "2026-12-06", description: "x" });
 
 		expect(response.status).toBe(404);
-		expect(response.body.error).toBe("note_not_found");
+		expect(response.body.errorCode).toBe(40430);
 		expect(readNote(app, "2026-12-06.md")).toBeUndefined();
 	});
 
@@ -96,7 +134,7 @@ describe("POST /tasks/", () => {
 		const response = await create(host, { path: "Inbox.md", description: "x", status: "?" });
 
 		expect(response.status).toBe(400);
-		expect(response.body.error).toBe("unknown_status");
+		expect(response.body.errorCode).toBe(40033);
 	});
 
 	test.each([
@@ -119,7 +157,7 @@ describe("POST /tasks/", () => {
 		const response = await create(host, body);
 
 		expect(response.status).toBe(400);
-		expect(response.body.error).toBe("invalid_body");
+		expect(response.body.errorCode).toBe(40032);
 		expect(readNote(app, "Inbox.md")).toBe("");
 	});
 });

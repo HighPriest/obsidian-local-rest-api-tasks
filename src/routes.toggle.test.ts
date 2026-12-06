@@ -94,7 +94,7 @@ describe("POST /tasks/{id}/toggle/", () => {
 		const response = await toggle(host, encodeTaskId("Inbox.md", 1, "- [ ] Buy milk"));
 
 		expect(response.status).toBe(409);
-		expect(response.body.error).toBe("stale_task_id");
+		expect(response.body.errorCode).toBe(40930);
 		expect(readNote(app, "Inbox.md")).toBe("- [x] Buy milk\n");
 		expect(tasksPlugin.toggleCalls).toEqual([]);
 	});
@@ -105,6 +105,6 @@ describe("POST /tasks/{id}/toggle/", () => {
 		const response = await toggle(host, encodeTaskId("Gone.md", 1, "- [ ] x"));
 
 		expect(response.status).toBe(404);
-		expect(response.body.error).toBe("note_not_found");
+		expect(response.body.errorCode).toBe(40430);
 	});
 });

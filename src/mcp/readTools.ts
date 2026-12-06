@@ -7,11 +7,16 @@ import { TASK_PRIORITIES } from "../taskDto";
 import { FILTER_DATE_FIELDS } from "../taskQuery";
 import { runTool, TASK_ID_DESCRIPTION, taskIdArgument, toQueryParams } from "./toolParts";
 
-export const LIST_TASKS_TOOL = "tasks_list";
-export const GET_TASK_TOOL = "tasks_get";
-export const LIST_STATUSES_TOOL = "tasks_statuses";
+export const LIST_TASKS_TOOL = "task_list";
+export const GET_TASK_TOOL = "task_get";
+export const LIST_STATUSES_TOOL = "task_status_list";
 
-const READ_ONLY = { readOnlyHint: true, idempotentHint: true, openWorldHint: false };
+const READ_ONLY = {
+	readOnlyHint: true,
+	destructiveHint: false,
+	idempotentHint: true,
+	openWorldHint: false,
+};
 
 const optionalDate = (meaning: string) =>
 	z.string().optional().describe(`${meaning}, as YYYY-MM-DD.`);

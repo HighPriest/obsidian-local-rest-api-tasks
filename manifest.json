@@ -3,7 +3,7 @@
 	"name": "Local REST API: Tasks",
 	"version": "0.1.0",
 	"minAppVersion": "1.13.1",
-	"description": "Adds Obsidian Tasks endpoints and MCP tools to Local REST API.",
+	"description": "List, create, update, toggle and delete Obsidian Tasks through Local REST API and its MCP server.",
 	"author": "HighPriest",
 	"isDesktopOnly": true
 }

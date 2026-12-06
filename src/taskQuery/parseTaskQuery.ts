@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { booleanFlag, isoDate, parseOrThrow } from "../inputValidation";
+import { TaskErrorCode } from "../taskApiError";
 import { TASK_PRIORITIES, type TaskPriority } from "../taskDto";
 
 export const FILTER_DATE_FIELDS = ["due", "scheduled", "start"] as const;
@@ -84,7 +85,7 @@ const taskQueryParamsSchema = z
 type TaskQueryParams = z.output<typeof taskQueryParamsSchema>;
 
 export function parseTaskQuery(params: unknown): TaskQuery {
-	return toTaskQuery(parseOrThrow(taskQueryParamsSchema, params, "invalid_query"));
+	return toTaskQuery(parseOrThrow(taskQueryParamsSchema, params, TaskErrorCode.InvalidQuery));
 }
 
 function toTaskQuery(params: TaskQueryParams): TaskQuery {

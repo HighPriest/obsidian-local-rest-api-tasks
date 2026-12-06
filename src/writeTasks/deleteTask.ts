@@ -6,7 +6,7 @@ import {
 	parseTaskKeyOrThrow,
 	resolveTaskLocation,
 } from "../resolveTask";
-import { TaskApiError } from "../taskApiError";
+import { TaskApiError, TaskErrorCode } from "../taskApiError";
 import { parseDeleteTaskOptions } from "../taskInput";
 import { locateTaskLine, readLines, replaceLines } from "../writer";
 import { processNote } from "./noteWrite";
@@ -37,8 +37,7 @@ export async function deleteTask(
 		const nestedCount = countNestedLines(lines, index);
 		if (nestedCount > 0 && !cascade) {
 			throw new TaskApiError(
-				409,
-				"task_has_subtasks",
+				TaskErrorCode.TaskHasSubtasks,
 				`The task has ${nestedCount} nested line(s) below it. ` +
 					"Delete them with it by passing cascade=true.",
 			);

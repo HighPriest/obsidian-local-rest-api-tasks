@@ -9,16 +9,24 @@ import {
 import type { ExtensionContext } from "./context";
 import { registerMcp } from "./mcp";
 import { registerRoutes } from "./routes";
+import { type ExtensionSettings, parseSettings } from "./settings";
+import { TasksExtensionSettingTab } from "./settingTab";
 import { TasksSource } from "./tasksSource";
 
 export const REQUIRED_API_VERSION = 3;
 
+/** The first Local REST API release known to provide `REQUIRED_API_VERSION`. */
+export const MINIMUM_HOST_VERSION = "5.3.0";
+
 export const HOST_LOADED_EVENT = "obsidian-local-rest-api:loaded";
 
 export default class LocalRestApiTasksPlugin extends Plugin {
+	settings: ExtensionSettings = parseSettings({});
 	private api: LocalRestApiPublicApi | undefined;
 
 	async onload(): Promise<void> {
+		this.settings = parseSettings(await this.loadData());
+		this.addSettingTab(new TasksExtensionSettingTab(this.app, this));
 		if (this.app.plugins.enabledPlugins.has(LOCAL_REST_API_PLUGIN_ID)) {
 			this.registerExtension();
 		}
@@ -29,6 +37,10 @@ export default class LocalRestApiTasksPlugin extends Plugin {
 
 	onunload(): void {
 		this.unregisterExtension();
+	}
+
+	async saveSettings(): Promise<void> {
+		await this.saveData(this.settings);
 	}
 
 	private registerExtension(): void {
@@ -44,6 +56,7 @@ export default class LocalRestApiTasksPlugin extends Plugin {
 			app: this.app,
 			tasksSource: new TasksSource(this.app),
 			today: () => formatLocalDate(new Date()),
+			settings: () => this.settings,
 		};
 		registerRoutes(api, context);
 		registerMcp(api, context);
@@ -61,7 +74,8 @@ export default class LocalRestApiTasksPlugin extends Plugin {
 			if (!(error instanceof ApiVersionUnsupportedError)) throw error;
 			new Notice(
 				`${this.manifest.name} needs extension API version ${error.requestedVersion}, ` +
-					`but the installed Local REST API provides version ${error.availableVersion}.`,
+					`but the installed Local REST API provides ${error.availableVersion}. ` +
+					`Update Local REST API to ${MINIMUM_HOST_VERSION} or later.`,
 			);
 			return undefined;
 		}

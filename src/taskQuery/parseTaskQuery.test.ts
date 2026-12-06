@@ -71,9 +71,7 @@ describe("parseTaskQuery", () => {
 		["a non-boolean flag", { overdue: "yes" }],
 		["a repeated parameter", { status: ["todo", "done"] }],
 	])("rejects %s with a 400 invalid_query error", (_description, params) => {
-		expect(() => parseTaskQuery(params)).toThrow(
-			expect.objectContaining({ status: 400, code: "invalid_query" }),
-		);
+		expect(() => parseTaskQuery(params)).toThrow(expect.objectContaining({ errorCode: 40030 }));
 		expect(() => parseTaskQuery(params)).toThrow(TaskApiError);
 	});
 });

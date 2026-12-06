@@ -110,7 +110,93 @@ export class Plugin {
 		this.manifest = manifest;
 	}
 
+	savedData: unknown = null;
+	settingTabs: PluginSettingTab[] = [];
+
 	registerEvent(_eventRef: EventRef): void {}
+
+	async loadData(): Promise<unknown> {
+		return this.savedData;
+	}
+
+	async saveData(data: unknown): Promise<void> {
+		this.savedData = structuredClone(data);
+	}
+
+	addSettingTab(tab: PluginSettingTab): void {
+		this.settingTabs.push(tab);
+	}
+}
+
+export class SettingContainer {
+	settings: Setting[] = [];
+
+	empty(): void {
+		this.settings = [];
+	}
+}
+
+export abstract class PluginSettingTab {
+	containerEl = new SettingContainer();
+
+	constructor(
+		public app: App,
+		public plugin: Plugin,
+	) {}
+
+	abstract display(): void;
+}
+
+export class TextComponent {
+	value = "";
+	placeholder = "";
+	changeHandler: ((value: string) => unknown) | undefined;
+
+	setValue(value: string): this {
+		this.value = value;
+		return this;
+	}
+
+	setPlaceholder(placeholder: string): this {
+		this.placeholder = placeholder;
+		return this;
+	}
+
+	onChange(handler: (value: string) => unknown): this {
+		this.changeHandler = handler;
+		return this;
+	}
+
+	async type(value: string): Promise<void> {
+		this.value = value;
+		await this.changeHandler?.(value);
+	}
+}
+
+export class Setting {
+	name = "";
+	description = "";
+	text: TextComponent | undefined;
+
+	constructor(container: SettingContainer) {
+		container.settings.push(this);
+	}
+
+	setName(name: string): this {
+		this.name = name;
+		return this;
+	}
+
+	setDesc(description: string): this {
+		this.description = description;
+		return this;
+	}
+
+	addText(build: (text: TextComponent) => unknown): this {
+		this.text = new TextComponent();
+		build(this.text);
+		return this;
+	}
 }
 
 export class Notice {

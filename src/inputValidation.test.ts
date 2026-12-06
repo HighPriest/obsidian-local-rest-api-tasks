@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { isoDate, parseOrThrow } from "./inputValidation";
+import { TaskErrorCode } from "./taskApiError";
 
 describe("isoDate", () => {
 	test.each(["2026-12-06", "2028-02-29"])("accepts %s", (date) => {
@@ -16,18 +17,18 @@ describe("parseOrThrow", () => {
 	const schema = z.object({ due: isoDate });
 
 	test("returns the parsed input", () => {
-		expect(parseOrThrow(schema, { due: "2026-12-06" }, "invalid_body")).toEqual({
+		expect(parseOrThrow(schema, { due: "2026-12-06" }, TaskErrorCode.InvalidBody)).toEqual({
 			due: "2026-12-06",
 		});
 	});
 
 	test("throws a 400 with the error code and the path of each problem", () => {
-		const parse = () => parseOrThrow(schema, { due: "2026-02-30" }, "invalid_body");
+		const parse = () => parseOrThrow(schema, { due: "2026-02-30" }, TaskErrorCode.InvalidBody);
 
 		expect(parse).toThrow(
 			expect.objectContaining({
 				status: 400,
-				code: "invalid_body",
+				errorCode: 40032,
 				message: "due: is not a calendar date",
 			}),
 		);

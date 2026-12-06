@@ -98,6 +98,29 @@ describe("TasksSource.statuses", () => {
 	});
 });
 
+describe("TasksSource.newTaskSettings", () => {
+	test("reads the global filter and whether Tasks sets created dates", async () => {
+		const { plugin, source } = setUp();
+		plugin.data = { globalFilter: "#task", setCreatedDate: true, removeGlobalFilter: true };
+
+		expect(await source.newTaskSettings()).toEqual({
+			globalFilter: "#task",
+			setCreatedDate: true,
+		});
+	});
+
+	test.each([
+		["no settings saved", {}],
+		["settings of the wrong type", { globalFilter: 1, setCreatedDate: "yes" }],
+		["data that is not an object", null],
+	])("falls back to no filter and no created date for %s", async (_description, data) => {
+		const { plugin, source } = setUp();
+		plugin.data = data;
+
+		expect(await source.newTaskSettings()).toEqual({ globalFilter: "", setCreatedDate: false });
+	});
+});
+
 describe("TasksSource.toggle", () => {
 	test("returns the line text the Tasks plugin produces", () => {
 		const { plugin, source } = setUp();

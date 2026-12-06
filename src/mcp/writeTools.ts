@@ -6,14 +6,24 @@ import { createTaskInputSchema, updateTaskInputSchema } from "../taskInput";
 import { createTask, deleteTask, toggleTask, updateTask } from "../writeTasks";
 import { runTool, TASK_ID_DESCRIPTION, taskIdArgument, toQueryParams } from "./toolParts";
 
-export const CREATE_TASK_TOOL = "tasks_create";
-export const UPDATE_TASK_TOOL = "tasks_update";
-export const TOGGLE_TASK_TOOL = "tasks_toggle";
-export const DELETE_TASK_TOOL = "tasks_delete";
+export const CREATE_TASK_TOOL = "task_create";
+export const UPDATE_TASK_TOOL = "task_update";
+export const TOGGLE_TASK_TOOL = "task_toggle";
+export const DELETE_TASK_TOOL = "task_delete";
 
 // MCP clients assume a tool that is not read-only is destructive unless it says otherwise.
-const WRITE = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
-const DESTRUCTIVE = { readOnlyHint: false, destructiveHint: true, openWorldHint: false };
+const WRITE = {
+	readOnlyHint: false,
+	destructiveHint: false,
+	idempotentHint: false,
+	openWorldHint: false,
+};
+const DESTRUCTIVE = {
+	readOnlyHint: false,
+	destructiveHint: true,
+	idempotentHint: false,
+	openWorldHint: false,
+};
 
 const WRITE_RESULT_DESCRIPTION =
 	"Returns `written`, the new lines with their fresh ids, and `tasks`, their full JSON.";

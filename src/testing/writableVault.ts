@@ -7,18 +7,18 @@ import request from "supertest";
 
 import { registerMcp } from "../mcp";
 import { registerRoutes } from "../routes";
+import type { ExtensionSettings } from "../settings";
 import type { TasksPluginTask } from "../tasksSource";
-import { TasksSource } from "../tasksSource";
 import { API_KEY, FakeHost } from "./fakeHost";
 import { fakeDate, FakeTasksPlugin, makeTask } from "./fakeTasksPlugin";
 import { addNote, onNoteWrite } from "./mockVault";
-
-export const TODAY = "2026-12-05";
+import { makeContext } from "./testContext";
 
 export interface WritableVault {
 	app: App;
 	host: FakeHost;
 	tasksPlugin: FakeTasksPlugin;
+	settings: ExtensionSettings;
 }
 
 const TASK_LINE = /^[\s>]*(?:[-*+]|\d+[.)]) +\[(.)\] (.*?)( \^[\w-]+)?\s*$/u;
@@ -43,10 +43,10 @@ export function setUpWritableVault(notes: Record<string, string>): WritableVault
 	onNoteWrite(app, (path, content) => reindex(tasksPlugin, path, content));
 
 	const host = new FakeHost(app);
-	const context = { app, tasksSource: new TasksSource(app), today: () => TODAY };
+	const context = makeContext(app);
 	registerRoutes(host.api, context);
 	registerMcp(host.api, context);
-	return { app, host, tasksPlugin };
+	return { app, host, tasksPlugin, settings: context.settings() };
 }
 
 export function authorized(test: request.Test): request.Test {

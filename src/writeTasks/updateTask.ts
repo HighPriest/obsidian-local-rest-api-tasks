@@ -15,7 +15,7 @@ import {
 	type TaskLineFields,
 	taskLineFieldsOf,
 } from "../serializer";
-import { TaskApiError } from "../taskApiError";
+import { TaskApiError, TaskErrorCode } from "../taskApiError";
 import { toTaskDto } from "../taskDto";
 import { parseUpdateTaskInput, type UpdateTaskInput } from "../taskInput";
 import type { ConfiguredStatus } from "../tasksSource";
@@ -98,8 +98,7 @@ function completeLine(
 	if (toggled.length > 0 && !reachedSymbols.includes(symbol)) {
 		const reached = reachedSymbols.map((reachedSymbol) => `[${reachedSymbol}]`).join(" and ");
 		throw new TaskApiError(
-			409,
-			"status_not_reachable",
+			TaskErrorCode.StatusNotReachable,
 			`Completing this task with the Tasks toggle gives ${reached}, not [${symbol}].`,
 		);
 	}

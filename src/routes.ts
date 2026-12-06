@@ -60,5 +60,7 @@ function sendError(error: unknown, response: Response, next: NextFunction): void
 	if (apiError.retryAfterSeconds !== undefined) {
 		response.set("Retry-After", String(apiError.retryAfterSeconds));
 	}
-	response.status(apiError.status).json({ error: apiError.code, message: apiError.message });
+	response
+		.status(apiError.status)
+		.json({ message: apiError.message, errorCode: apiError.errorCode });
 }

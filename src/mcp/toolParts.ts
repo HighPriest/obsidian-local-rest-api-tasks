@@ -7,9 +7,7 @@ export const TASK_ID_DESCRIPTION =
 	"Task ids look like `<base64url path>:<1-based line>:<8 hex hash>` and go stale when the " +
 	"task's line is edited; list or get the task again for a fresh id.";
 
-export const taskIdArgument = z
-	.string()
-	.describe("A task id from tasks_list, or a Tasks 🆔 value.");
+export const taskIdArgument = z.string().describe("A task id from task_list, or a Tasks 🆔 value.");
 
 export function toQueryParams(args: Record<string, unknown>): Record<string, string> {
 	const params: Record<string, string> = {};
@@ -22,13 +20,10 @@ export function toQueryParams(args: Record<string, unknown>): Record<string, str
 
 export async function runTool(produce: () => unknown): Promise<McpToolResult> {
 	try {
-		return { content: [{ type: "text", text: JSON.stringify(await produce()) }] };
+		return { content: [{ type: "text", text: JSON.stringify(await produce(), null, 2) }] };
 	} catch (error) {
 		const apiError = asTaskApiError(error);
 		if (!apiError) throw error;
-		return {
-			isError: true,
-			content: [{ type: "text", text: `${apiError.code}: ${apiError.message}` }],
-		};
+		return { isError: true, content: [{ type: "text", text: apiError.message }] };
 	}
 }

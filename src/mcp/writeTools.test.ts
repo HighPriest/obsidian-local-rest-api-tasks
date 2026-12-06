@@ -40,12 +40,13 @@ describe("registerMcp", () => {
 		expect(tool?.annotations).toEqual({
 			readOnlyHint: false,
 			destructiveHint: destructive,
+			idempotentHint: false,
 			openWorldHint: false,
 		});
 	});
 });
 
-describe("tasks_create", () => {
+describe("task_create", () => {
 	test("adds the task and returns the written line", async () => {
 		const { app, host } = setUpWritableVault({ "Inbox.md": "## Tasks\n" });
 
@@ -74,11 +75,11 @@ describe("tasks_create", () => {
 		});
 
 		expect(result.isError).toBe(true);
-		expect(errorText(result)).toMatch(/^invalid_body: /);
+		expect(errorText(result)).toBe("Give either path or dailyNote, not both.");
 	});
 });
 
-describe("tasks_update", () => {
+describe("task_update", () => {
 	test("changes the given fields of the task", async () => {
 		const line = "- [ ] Buy milk 📅 2026-12-10";
 		const { app, host } = setUpWritableVault({ "Inbox.md": line });
@@ -101,11 +102,11 @@ describe("tasks_update", () => {
 			description: "Buy bread",
 		});
 
-		expect(errorText(result)).toMatch(/^stale_task_id: /);
+		expect(errorText(result)).toMatch(/changed since its id was issued/);
 	});
 });
 
-describe("tasks_toggle", () => {
+describe("task_toggle", () => {
 	test("toggles the task through Tasks", async () => {
 		const { app, host, tasksPlugin } = setUpWritableVault({
 			"Inbox.md": "- [ ] Report 🆔 rep1",
@@ -119,7 +120,7 @@ describe("tasks_toggle", () => {
 	});
 });
 
-describe("tasks_delete", () => {
+describe("task_delete", () => {
 	const note = "- [ ] Plan trip\n\t- [ ] Book train\n";
 	const id = encodeTaskId("Inbox.md", 1, "- [ ] Plan trip");
 
@@ -128,7 +129,7 @@ describe("tasks_delete", () => {
 
 		const { result } = await callTool(host, DELETE_TASK_TOOL, { id });
 
-		expect(errorText(result)).toMatch(/^task_has_subtasks: /);
+		expect(errorText(result)).toMatch(/^The task has 1 nested line/);
 		expect(readNote(app, "Inbox.md")).toBe(note);
 	});
 

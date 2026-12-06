@@ -1,4 +1,4 @@
-import { App, Notice, type PluginManifest } from "obsidian";
+import { App, Notice, type PluginManifest, type PluginSettingTab } from "obsidian";
 
 import LocalRestApiTasksPlugin, { HOST_LOADED_EVENT } from "./main";
 import { LIST_TASKS_TOOL } from "./mcp";
@@ -14,8 +14,32 @@ const MANIFEST: PluginManifest = {
 	author: "",
 };
 
+interface MockText {
+	type(value: string): Promise<void>;
+}
+
+interface MockSettingContainer {
+	settings: { name: string; text?: MockText }[];
+}
+
+interface MockPluginData {
+	savedData: unknown;
+	settingTabs: PluginSettingTab[];
+}
+
+function mockData(plugin: LocalRestApiTasksPlugin): MockPluginData {
+	return plugin as unknown as MockPluginData;
+}
+
 function shownNotices(): string[] {
 	return (Notice as unknown as { shownMessages: string[] }).shownMessages;
+}
+
+function settingText(tab: PluginSettingTab, name: string): MockText {
+	const container = tab.containerEl as unknown as MockSettingContainer;
+	const text = container.settings.find((setting) => setting.name === name)?.text;
+	if (!text) throw new Error(`No text setting named ${name}.`);
+	return text;
 }
 
 function setUp(): { app: App; host: FakeHost; plugin: LocalRestApiTasksPlugin } {
@@ -76,6 +100,45 @@ describe("the plugin's lifecycle", () => {
 		await plugin.onload();
 
 		expect(host.routePaths).toEqual([]);
-		expect(shownNotices()).toEqual([expect.stringContaining("needs extension API version 3")]);
+		expect(shownNotices()).toEqual([
+			expect.stringMatching(
+				/needs extension API version 3.*Update Local REST API to 5.3.0 or later/s,
+			),
+		]);
+	});
+});
+
+describe("the plugin's settings", () => {
+	test("loads its saved settings", async () => {
+		const { plugin } = setUp();
+		mockData(plugin).savedData = { dailyNoteHeading: "Todo" };
+
+		await plugin.onload();
+
+		expect(plugin.settings).toEqual({ dailyNoteHeading: "Todo" });
+	});
+
+	test("saves the daily note heading typed into its settings tab", async () => {
+		const { plugin } = setUp();
+		await plugin.onload();
+		const [tab] = mockData(plugin).settingTabs;
+
+		tab.display();
+		await settingText(tab, "Daily note heading").type("  Next actions ");
+
+		expect(plugin.settings.dailyNoteHeading).toBe("Next actions");
+		expect(mockData(plugin).savedData).toEqual({ dailyNoteHeading: "Next actions" });
+	});
+
+	test("goes back to the default heading when the field is cleared", async () => {
+		const { plugin } = setUp();
+		mockData(plugin).savedData = { dailyNoteHeading: "Todo" };
+		await plugin.onload();
+		const [tab] = mockData(plugin).settingTabs;
+
+		tab.display();
+		await settingText(tab, "Daily note heading").type("");
+
+		expect(plugin.settings.dailyNoteHeading).toBe("Tasks");
 	});
 });

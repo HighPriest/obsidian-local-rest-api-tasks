@@ -38,6 +38,16 @@ describe("PATCH /tasks/{id}/", () => {
 		expect(response.body.tasks).toEqual([expect.objectContaining({ raw: updated })]);
 	});
 
+	test("keeps the global filter that Tasks hides but keeps in the description", async () => {
+		const line = "- [ ] #task Buy milk";
+		const { app, host, tasksPlugin } = setUpWritableVault({ "Inbox.md": line });
+		tasksPlugin.data = { globalFilter: "#task", removeGlobalFilter: true };
+
+		await update(host, encodeTaskId("Inbox.md", 1, line), { priority: "low" });
+
+		expect(readNote(app, "Inbox.md")).toBe("- [ ] #task Buy milk 🔽");
+	});
+
 	test("clears a date that is set to null", async () => {
 		const line = "- [ ] Buy milk 📅 2026-12-10";
 		const { app, host } = setUpWritableVault({ "Inbox.md": line });
@@ -87,7 +97,7 @@ describe("PATCH /tasks/{id}/", () => {
 		const response = await update(host, encodeTaskId("Inbox.md", 1, line), { status: "X" });
 
 		expect(response.status).toBe(409);
-		expect(response.body.error).toBe("status_not_reachable");
+		expect(response.body.errorCode).toBe(40932);
 		expect(readNote(app, "Inbox.md")).toBe(line);
 	});
 
@@ -107,22 +117,22 @@ describe("PATCH /tasks/{id}/", () => {
 		});
 
 		expect(response.status).toBe(409);
-		expect(response.body.error).toBe("stale_task_id");
+		expect(response.body.errorCode).toBe(40930);
 		expect(readNote(app, "Inbox.md")).toBe("- [x] Buy milk");
 	});
 
 	test.each([
-		["an empty change", {}, "invalid_body"],
-		["an unknown priority", { priority: "urgent" }, "invalid_body"],
-		["an unknown status", { status: "?" }, "unknown_status"],
-	])("answers 400 for %s", async (_description, body, error) => {
+		["an empty change", {}, 40032],
+		["an unknown priority", { priority: "urgent" }, 40032],
+		["an unknown status", { status: "?" }, 40033],
+	])("answers 400 for %s", async (_description, body, errorCode) => {
 		const line = "- [ ] Buy milk";
 		const { app, host } = setUpWritableVault({ "Inbox.md": line });
 
 		const response = await update(host, encodeTaskId("Inbox.md", 1, line), body);
 
 		expect(response.status).toBe(400);
-		expect(response.body.error).toBe(error);
+		expect(response.body.errorCode).toBe(errorCode);
 		expect(readNote(app, "Inbox.md")).toBe(line);
 	});
 });

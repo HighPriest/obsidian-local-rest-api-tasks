@@ -33,7 +33,7 @@ describe("DELETE /tasks/{id}/", () => {
 		const response = await remove(host, encodeTaskId("Inbox.md", 1, PARENT));
 
 		expect(response.status).toBe(409);
-		expect(response.body.error).toBe("task_has_subtasks");
+		expect(response.body.errorCode).toBe(40933);
 		expect(readNote(app, "Inbox.md")).toBe(NOTE_WITH_SUBTASKS);
 	});
 
@@ -64,6 +64,6 @@ describe("DELETE /tasks/{id}/", () => {
 		const response = await remove(host, encodeTaskId("Inbox.md", 1, "- [ ] x"), "?cascade=yes");
 
 		expect(response.status).toBe(400);
-		expect(response.body.error).toBe("invalid_query");
+		expect(response.body.errorCode).toBe(40030);
 	});
 });

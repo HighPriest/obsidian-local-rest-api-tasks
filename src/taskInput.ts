@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { booleanFlag, isoDate, parseOrThrow } from "./inputValidation";
-import { TaskApiError } from "./taskApiError";
+import { TaskApiError, TaskErrorCode } from "./taskApiError";
 import { TASK_PRIORITIES } from "./taskDto";
 
 const singleLineText = z
@@ -39,7 +39,7 @@ const optionalTaskFields = z
 	.object({
 		description: singleLineText.describe(DESCRIPTION_TEXT),
 		status: statusSymbol.describe(
-			'Status symbol, e.g. " " for todo or "x" for done; tasks_statuses lists them.',
+			'Status symbol, e.g. " " for todo or "x" for done; task_status_list lists them.',
 		),
 		priority: z.enum(TASK_PRIORITIES).describe('Priority; "none" removes it.'),
 		recurrence: singleLineText
@@ -85,17 +85,17 @@ export type UpdateTaskInput = z.output<typeof updateTaskInputSchema>;
 export type DeleteTaskOptions = z.output<typeof deleteTaskOptionsSchema>;
 
 export function parseCreateTaskInput(body: unknown): CreateTaskInput {
-	return parseOrThrow(createTaskInputSchema, body, "invalid_body");
+	return parseOrThrow(createTaskInputSchema, body, TaskErrorCode.InvalidBody);
 }
 
 export function parseUpdateTaskInput(body: unknown): UpdateTaskInput {
-	const changes = parseOrThrow(updateTaskInputSchema, body, "invalid_body");
+	const changes = parseOrThrow(updateTaskInputSchema, body, TaskErrorCode.InvalidBody);
 	if (Object.keys(changes).length === 0) {
-		throw new TaskApiError(400, "invalid_body", "Give at least one field to change.");
+		throw new TaskApiError(TaskErrorCode.InvalidBody, "Give at least one field to change.");
 	}
 	return changes;
 }
 
 export function parseDeleteTaskOptions(query: unknown): DeleteTaskOptions {
-	return parseOrThrow(deleteTaskOptionsSchema, query, "invalid_query");
+	return parseOrThrow(deleteTaskOptionsSchema, query, TaskErrorCode.InvalidQuery);
 }

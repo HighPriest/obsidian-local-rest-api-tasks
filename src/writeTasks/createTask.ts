@@ -3,12 +3,11 @@ import { dailyNotePath } from "../dailyNotes";
 import { findInsertionIndex } from "../noteStructure";
 import { ensureTasksReady, findStatus, getNoteFile } from "../resolveTask";
 import { NEW_TASK_LAYOUT, serializeTaskLine } from "../serializer";
-import { TaskApiError } from "../taskApiError";
+import { TaskApiError, TaskErrorCode } from "../taskApiError";
 import { type CreateTaskInput, parseCreateTaskInput } from "../taskInput";
 import { insertLines, readLines } from "../writer";
 import { finishTaskWrite, processNote, type TaskWriteResult, writtenLinesAt } from "./noteWrite";
 
-const DAILY_NOTE_HEADING = "Tasks";
 const TODO_SYMBOL = " ";
 
 export async function createTask(
@@ -18,15 +17,16 @@ export async function createTask(
 	const input = parseCreateTaskInput(body);
 	ensureTasksReady(context.tasksSource);
 	const status = await findStatus(context, input.status ?? TODO_SYMBOL);
+	const { globalFilter, setCreatedDate } = await context.tasksSource.newTaskSettings();
 	const path = targetPath(context, input);
-	const heading =
-		input.heading ?? (input.dailyNote === undefined ? undefined : DAILY_NOTE_HEADING);
+	const dailyNoteHeading = context.settings().dailyNoteHeading;
+	const heading = input.heading ?? (input.dailyNote === undefined ? undefined : dailyNoteHeading);
 	const file = getNoteFile(context, path);
 
 	const line = serializeTaskLine(
 		{
 			status: status.symbol,
-			description: withTags(input.description, input.tags),
+			description: withGlobalFilter(withTags(input.description, input.tags), globalFilter),
 			priority: input.priority ?? "none",
 			recurrence: input.recurrence ?? null,
 			onCompletion: input.onCompletion ?? null,
@@ -36,7 +36,7 @@ export async function createTask(
 				due: input.dates?.due ?? null,
 				scheduled: input.dates?.scheduled ?? null,
 				start: input.dates?.start ?? null,
-				created: input.dates?.created ?? null,
+				created: createdDateOf(input, setCreatedDate, context.today()),
 				done: input.dates?.done ?? null,
 				cancelled: input.dates?.cancelled ?? null,
 			},
@@ -49,8 +49,7 @@ export async function createTask(
 		const index = findInsertionIndex(readLines(fileText), heading);
 		if (index === null) {
 			throw new TaskApiError(
-				400,
-				"heading_not_found",
+				TaskErrorCode.HeadingNotFound,
 				`The note "${path}" has no heading "${heading}".`,
 			);
 		}
@@ -64,11 +63,29 @@ export async function createTask(
 
 function targetPath(context: ExtensionContext, input: CreateTaskInput): string {
 	if (input.path !== undefined && input.dailyNote !== undefined) {
-		throw new TaskApiError(400, "invalid_body", "Give either path or dailyNote, not both.");
+		throw new TaskApiError(
+			TaskErrorCode.InvalidBody,
+			"Give either path or dailyNote, not both.",
+		);
 	}
 	if (input.dailyNote !== undefined) return dailyNotePath(context.app, input.dailyNote);
 	if (input.path !== undefined) return input.path;
-	throw new TaskApiError(400, "invalid_body", "Give the note as path or dailyNote.");
+	throw new TaskApiError(TaskErrorCode.InvalidBody, "Give the note as path or dailyNote.");
+}
+
+function createdDateOf(
+	input: CreateTaskInput,
+	setCreatedDate: boolean,
+	today: string,
+): string | null {
+	if (input.dates?.created !== undefined) return input.dates.created;
+	return setCreatedDate ? today : null;
+}
+
+/** Tasks only sees a line with its global filter as a task, and its editor prepends the filter. */
+function withGlobalFilter(description: string, globalFilter: string): string {
+	if (globalFilter === "" || description.includes(globalFilter)) return description;
+	return `${globalFilter} ${description}`;
 }
 
 function withTags(description: string, tags: string[]): string {

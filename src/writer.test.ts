@@ -36,7 +36,7 @@ describe("locateTaskLine", () => {
 		const locate = () => locateTaskLine(fileText, locationOf(2, "- [ ] Buy milk"));
 
 		expect(locate).toThrow(TaskApiError);
-		expect(locate).toThrow(expect.objectContaining({ status: 409, code: "stale_task_id" }));
+		expect(locate).toThrow(expect.objectContaining({ errorCode: 40930 }));
 	});
 });
 
