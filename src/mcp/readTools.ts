@@ -3,8 +3,9 @@ import { z } from "zod";
 
 import type { ExtensionContext } from "../context";
 import { getTask, listStatuses, listTasks } from "../readTasks";
-import { TASK_FIELDS, TASK_PRIORITIES } from "../taskDto";
-import { FILTER_DATE_FIELDS } from "../taskQuery";
+import { DATE_EXPRESSION_FORMS } from "../inputValidation";
+import { TASK_DATE_FIELDS, TASK_FIELDS, TASK_PRIORITIES } from "../taskDto";
+import { DATE_RANGE_PARAMS, SORT_FIELDS } from "../taskQuery";
 import { fitDetailToBudget, fitSelectionToBudget } from "./fitToBudget";
 import { runTool, TASK_ID_DESCRIPTION, taskIdArgument, toQueryParams } from "./toolParts";
 
@@ -21,8 +22,12 @@ const READ_ONLY = {
 	openWorldHint: false,
 };
 
-const optionalDate = (meaning: string) =>
-	z.string().optional().describe(`${meaning}, as YYYY-MM-DD.`);
+const dateRangeArguments = Object.fromEntries(
+	DATE_RANGE_PARAMS.map(({ name, description }) => [
+		name,
+		z.string().optional().describe(`${description} As ${DATE_EXPRESSION_FORMS}.`),
+	]),
+);
 
 const listTasksInputSchema = {
 	status: z
@@ -59,18 +64,10 @@ const listTasksInputSchema = {
 		.describe("true: only recurring tasks; false: only tasks without a recurrence."),
 	text: z.string().optional().describe("Case-insensitive text in the description."),
 	priority: z.array(z.enum(TASK_PRIORITIES)).optional().describe("Priorities; any matches."),
-	dueBefore: optionalDate("Due strictly before this date"),
-	dueAfter: optionalDate("Due strictly after this date"),
-	dueOn: optionalDate("Due on this date"),
-	scheduledBefore: optionalDate("Scheduled strictly before this date"),
-	scheduledAfter: optionalDate("Scheduled strictly after this date"),
-	scheduledOn: optionalDate("Scheduled on this date"),
-	startBefore: optionalDate("Starting strictly before this date"),
-	startAfter: optionalDate("Starting strictly after this date"),
-	startOn: optionalDate("Starting on this date"),
+	...dateRangeArguments,
 	overdue: z.boolean().optional().describe("true: only open tasks due before today."),
-	hasDate: z.array(z.enum(FILTER_DATE_FIELDS)).optional().describe("Dates every task must have."),
-	noDate: z.array(z.enum(FILTER_DATE_FIELDS)).optional().describe("Dates no task may have."),
+	hasDate: z.array(z.enum(TASK_DATE_FIELDS)).optional().describe("Dates every task must have."),
+	noDate: z.array(z.enum(TASK_DATE_FIELDS)).optional().describe("Dates no task may have."),
 	respectGlobalQuery: z
 		.boolean()
 		.optional()
@@ -78,7 +75,7 @@ const listTasksInputSchema = {
 	sort: z
 		.array(z.string())
 		.optional()
-		.describe('Sort keys: due, scheduled, start, priority, path; prefix "-" for descending.'),
+		.describe(`Sort keys: ${SORT_FIELDS.join(", ")}; prefix "-" for descending.`),
 	fields: z
 		.array(z.enum(TASK_FIELDS))
 		.optional()

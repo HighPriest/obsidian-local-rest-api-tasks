@@ -1,20 +1,38 @@
 import { z } from "zod";
 
-import { booleanFlag, isoDate, parseOrThrow } from "../inputValidation";
+import { booleanFlag, dateExpression, parseOrThrow } from "../inputValidation";
+import { resolveDate } from "../relativeDate";
 import { TaskErrorCode } from "../taskApiError";
-import { TASK_FIELDS, TASK_PRIORITIES, type TaskField, type TaskPriority } from "../taskDto";
+import {
+	TASK_DATE_FIELDS,
+	TASK_FIELDS,
+	TASK_PRIORITIES,
+	type TaskDateField,
+	type TaskField,
+	type TaskPriority,
+} from "../taskDto";
+import {
+	DATE_RANGE_PARAMS,
+	type DateRangeParamName,
+	RANGE_DATE_FIELDS,
+	type RangeDateField,
+} from "./dateRangeParams";
 
-export const FILTER_DATE_FIELDS = ["due", "scheduled", "start"] as const;
-export type DateField = (typeof FILTER_DATE_FIELDS)[number];
-
-const SORT_FIELDS = ["due", "scheduled", "start", "priority", "path"] as const;
+export const SORT_FIELDS = [
+	...TASK_DATE_FIELDS,
+	"happens",
+	"priority",
+	"status",
+	"description",
+	"path",
+] as const;
 type SortField = (typeof SORT_FIELDS)[number];
 
 const MAX_LIMIT = 1000;
 const DEFAULT_LIMIT = 100;
 
 export interface DateRange {
-	field: DateField;
+	field: RangeDateField;
 	before?: string;
 	after?: string;
 	on?: string;
@@ -39,8 +57,8 @@ export interface TaskQuery {
 	priorities: TaskPriority[];
 	dateRanges: DateRange[];
 	overdue?: boolean;
-	requiredDates: DateField[];
-	absentDates: DateField[];
+	requiredDates: TaskDateField[];
+	absentDates: TaskDateField[];
 	respectGlobalQuery: boolean;
 	sort: SortKey[];
 	fields: TaskField[];
@@ -74,6 +92,10 @@ const sortKey = z
 
 const taskFieldList = commaList(z.enum(TASK_FIELDS));
 
+const dateRangeShape = Object.fromEntries(
+	DATE_RANGE_PARAMS.map(({ name }) => [name, dateExpression.optional()]),
+) as Record<DateRangeParamName, z.ZodOptional<typeof dateExpression>>;
+
 export const taskQueryParamsSchema = z
 	.object({
 		status: commaList(z.string()).optional(),
@@ -87,18 +109,10 @@ export const taskQueryParamsSchema = z
 		recurring: booleanFlag.optional(),
 		text: z.string().min(1).optional(),
 		priority: commaList(z.enum(TASK_PRIORITIES)).optional(),
-		dueBefore: isoDate.optional(),
-		dueAfter: isoDate.optional(),
-		dueOn: isoDate.optional(),
-		scheduledBefore: isoDate.optional(),
-		scheduledAfter: isoDate.optional(),
-		scheduledOn: isoDate.optional(),
-		startBefore: isoDate.optional(),
-		startAfter: isoDate.optional(),
-		startOn: isoDate.optional(),
+		...dateRangeShape,
 		overdue: booleanFlag.optional(),
-		hasDate: commaList(z.enum(FILTER_DATE_FIELDS)).optional(),
-		noDate: commaList(z.enum(FILTER_DATE_FIELDS)).optional(),
+		hasDate: commaList(z.enum(TASK_DATE_FIELDS)).optional(),
+		noDate: commaList(z.enum(TASK_DATE_FIELDS)).optional(),
 		respectGlobalQuery: booleanFlag.default("true"),
 		sort: commaList(sortKey).optional(),
 		fields: taskFieldList.optional(),
@@ -121,15 +135,18 @@ const consistentTaskQueryParams = taskQueryParamsSchema.superRefine((params, con
 
 export const noteTasksParamsSchema = z.object({ fields: taskFieldList.optional() });
 
-export function parseTaskQuery(params: unknown): TaskQuery {
-	return toTaskQuery(parseOrThrow(consistentTaskQueryParams, params, TaskErrorCode.InvalidQuery));
+export function parseTaskQuery(params: unknown, today: string): TaskQuery {
+	return toTaskQuery(
+		parseOrThrow(consistentTaskQueryParams, params, TaskErrorCode.InvalidQuery),
+		today,
+	);
 }
 
 export function parseNoteTasksFields(params: unknown): TaskField[] {
 	return parseOrThrow(noteTasksParamsSchema, params, TaskErrorCode.InvalidQuery).fields ?? [];
 }
 
-function toTaskQuery(params: TaskQueryParams): TaskQuery {
+function toTaskQuery(params: TaskQueryParams, today: string): TaskQuery {
 	return {
 		statuses: params.status ?? [],
 		excludedStatuses: params.excludeStatus ?? [],
@@ -142,7 +159,7 @@ function toTaskQuery(params: TaskQueryParams): TaskQuery {
 		recurring: params.recurring,
 		text: params.text,
 		priorities: params.priority ?? [],
-		dateRanges: toDateRanges(params),
+		dateRanges: toDateRanges(params, today),
 		overdue: params.overdue,
 		requiredDates: params.hasDate ?? [],
 		absentDates: params.noDate ?? [],
@@ -154,21 +171,12 @@ function toTaskQuery(params: TaskQueryParams): TaskQuery {
 	};
 }
 
-function toDateRanges(params: TaskQueryParams): DateRange[] {
-	const ranges: DateRange[] = [
-		{ field: "due", before: params.dueBefore, after: params.dueAfter, on: params.dueOn },
-		{
-			field: "scheduled",
-			before: params.scheduledBefore,
-			after: params.scheduledAfter,
-			on: params.scheduledOn,
-		},
-		{
-			field: "start",
-			before: params.startBefore,
-			after: params.startAfter,
-			on: params.startOn,
-		},
-	];
-	return ranges.filter((range) => [range.before, range.after, range.on].some(Boolean));
+function toDateRanges(params: TaskQueryParams, today: string): DateRange[] {
+	const resolve = (date: string | undefined) => date && resolveDate(date, today);
+	return RANGE_DATE_FIELDS.map((field) => ({
+		field,
+		before: resolve(params[`${field}Before`]),
+		after: resolve(params[`${field}After`]),
+		on: resolve(params[`${field}On`]),
+	})).filter((range) => [range.before, range.after, range.on].some(Boolean));
 }

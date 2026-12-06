@@ -98,7 +98,7 @@ describe("GET /tasks/", () => {
 	test("answers 400 for an invalid query", async () => {
 		const { host } = setUp();
 
-		const response = await get(host, `${TASKS_PATH}?dueBefore=tomorrow`);
+		const response = await get(host, `${TASKS_PATH}?dueBefore=next-week`);
 
 		expect(response.status).toBe(400);
 		expect(response.body).toEqual({ message: expect.any(String), errorCode: 40030 });

@@ -101,16 +101,25 @@ comma-separating them, repeat the parameter: `?path=Work/&path=Home/`.
 | `recurring` | `true`: only recurring tasks; `false`: only tasks without a recurrence |
 | `text` | Case-insensitive text in the description |
 | `priority` | `highest`, `high`, `medium`, `none`, `low`, `lowest`, comma-separated |
-| `dueBefore`, `dueAfter`, `dueOn` | Due date range, `YYYY-MM-DD`; before and after are exclusive |
+| `dueBefore`, `dueAfter`, `dueOn` | Due date range; before and after are exclusive |
 | `scheduledBefore`, `scheduledAfter`, `scheduledOn` | Scheduled date range |
 | `startBefore`, `startAfter`, `startOn` | Start date range |
+| `createdBefore`, `createdAfter`, `createdOn` | Created date range |
+| `doneBefore`, `doneAfter`, `doneOn` | Done date range |
+| `cancelledBefore`, `cancelledAfter`, `cancelledOn` | Cancelled date range |
+| `happensBefore`, `happensAfter`, `happensOn` | Matches when the due, scheduled or start date is in the range, as Tasks' `happens` does |
 | `overdue` | `true`: only open tasks due before today |
-| `hasDate` | Dates every task must have: `due`, `scheduled`, `start`, comma-separated |
+| `hasDate` | Dates every task must have: `due`, `scheduled`, `start`, `created`, `done`, `cancelled`, comma-separated |
 | `noDate` | Dates no task may have, as `hasDate` takes them; a date in both answers `400` |
 | `respectGlobalQuery` | Apply the path exclusions of the Tasks global query (default `true`) |
-| `sort` | `due`, `scheduled`, `start`, `priority`, `path`; prefix `-` for descending |
+| `sort` | `due`, `scheduled`, `start`, `created`, `done`, `cancelled`, `happens` (the earliest of due, scheduled and start), `priority`, `status` (in progress, todo, on hold, done, cancelled, non-task), `description`, `path`; prefix `-` for descending. Undated tasks come last either way |
 | `fields` | Task fields to return, comma-separated, e.g. `description,status,dates`; `id` is always returned |
 | `limit`, `offset` | Paging; `limit` is 1–1000 (default 100) |
+
+A date, in a filter or in a create or update body, is `YYYY-MM-DD`, `today`, `yesterday`,
+`tomorrow`, or a number of days or weeks from today: `+3d`, `-1w`. Responses always give
+`YYYY-MM-DD`. So `?doneAfter=-1w` lists what was done in the last week, and
+`?happensBefore=+1d&open=true` what is on for today or overdue.
 
 The response is `{ total, offset, limit, nextOffset, truncated, tasks, ignoredGlobalQuery }`.
 `nextOffset` is the `offset` of the next page, or `null` on the last page. `truncated` is always
@@ -157,8 +166,8 @@ daily note heading in a daily note, else at the end of the note.
 
 ```sh
 curl -k -H "$AUTH" -H "Content-Type: application/json" -X POST "$API/tasks/" \
-  -d '{"dailyNote": "2026-12-06", "description": "Buy milk", "tags": ["errand"],
-       "priority": "high", "dates": {"due": "2026-12-10"}}'
+  -d '{"dailyNote": "today", "description": "Buy milk", "tags": ["errand"],
+       "priority": "high", "dates": {"due": "+3d"}}'
 ```
 
 The fields you can set are `description`, `status`, `priority`, `recurrence`, `onCompletion`,

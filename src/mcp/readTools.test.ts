@@ -143,10 +143,10 @@ describe("task_list", () => {
 	test("reports invalid arguments as a tool error", async () => {
 		const { host } = setUp();
 
-		const { result } = await callTool(host, LIST_TASKS_TOOL, { dueBefore: "tomorrow" });
+		const { result } = await callTool(host, LIST_TASKS_TOOL, { dueBefore: "next week" });
 
 		expect(result.isError).toBe(true);
-		expect(errorText(result)).toMatch(/^dueBefore: must be a YYYY-MM-DD date/);
+		expect(errorText(result)).toMatch(/^dueBefore: must be YYYY-MM-DD, today/);
 	});
 
 	test("reports a cold Tasks cache as a tool error", async () => {

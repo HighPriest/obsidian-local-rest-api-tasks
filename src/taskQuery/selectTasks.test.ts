@@ -14,7 +14,7 @@ describe("selectTasks", () => {
 	const tasks = [taskAt("c.md"), taskAt("a.md"), taskAt("Templates/t.md"), taskAt("b.md")];
 
 	test("filters, sorts and pages, reporting the total before paging", () => {
-		const query = parseTaskQuery({ limit: "2", offset: "1" });
+		const query = parseTaskQuery({ limit: "2", offset: "1" }, TODAY);
 
 		const selection = selectTasks(tasks, query, NO_GLOBAL_QUERY, TODAY);
 
@@ -27,7 +27,7 @@ describe("selectTasks", () => {
 	test("drops tasks the global query excludes and reports its ignored lines", () => {
 		const globalQuery = parseGlobalQuery("path does not include Templates/\nnot done");
 
-		const selection = selectTasks(tasks, parseTaskQuery({}), globalQuery, TODAY);
+		const selection = selectTasks(tasks, parseTaskQuery({}, TODAY), globalQuery, TODAY);
 
 		expect(selection.tasks.map((task) => task.path)).toEqual(["a.md", "b.md", "c.md"]);
 		expect(selection.ignoredGlobalQuery).toEqual(["not done"]);
@@ -36,13 +36,13 @@ describe("selectTasks", () => {
 	test("points nextOffset at the next page, and at nothing after the last", () => {
 		const firstPage = selectTasks(
 			tasks,
-			parseTaskQuery({ limit: "3" }),
+			parseTaskQuery({ limit: "3" }, TODAY),
 			NO_GLOBAL_QUERY,
 			TODAY,
 		);
 		const lastPage = selectTasks(
 			tasks,
-			parseTaskQuery({ limit: "3", offset: "3" }),
+			parseTaskQuery({ limit: "3", offset: "3" }, TODAY),
 			NO_GLOBAL_QUERY,
 			TODAY,
 		);
@@ -52,7 +52,7 @@ describe("selectTasks", () => {
 	});
 
 	test("returns only the fields asked for", () => {
-		const query = parseTaskQuery({ fields: "path", limit: "1" });
+		const query = parseTaskQuery({ fields: "path", limit: "1" }, TODAY);
 
 		const selection = selectTasks(tasks, query, NO_GLOBAL_QUERY, TODAY);
 

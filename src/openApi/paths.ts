@@ -7,8 +7,9 @@ import {
 	TASKS_PATH,
 	TOGGLE_TASK_PATH,
 } from "../routes";
-import { TASK_FIELDS, TASK_PRIORITIES } from "../taskDto";
-import { FILTER_DATE_FIELDS } from "../taskQuery";
+import { TASK_DATE_FIELDS, TASK_FIELDS, TASK_PRIORITIES } from "../taskDto";
+import { DATE_EXPRESSION_FORMS } from "../inputValidation";
+import { DATE_RANGE_PARAMS, SORT_FIELDS } from "../taskQuery";
 import { schemaRef, TASK_ID_PARAMETER, TASKS_UNAVAILABLE_RESPONSE } from "./components";
 
 export const TASKS_TAG = "Tasks";
@@ -52,15 +53,6 @@ function repeatableParameter(name: string, description: string): OpenApiObject {
 	};
 }
 
-function dateParameters(field: string, verb: string): OpenApiObject[] {
-	const date = { type: "string", format: "date" };
-	return [
-		queryParameter(`${field}Before`, `${verb} strictly before this date.`, date),
-		queryParameter(`${field}After`, `${verb} strictly after this date.`, date),
-		queryParameter(`${field}On`, `${verb} on this date.`, date),
-	];
-}
-
 const BOOLEAN_FLAG = { type: "string", enum: ["true", "false"] };
 
 const fieldsParameter = commaListParameter(
@@ -95,20 +87,17 @@ const listParameters: OpenApiObject[] = [
 	),
 	queryParameter("text", "Case-insensitive text in the description.", { type: "string" }),
 	commaListParameter("priority", "Priorities; any matches.", [...TASK_PRIORITIES]),
-	...dateParameters("due", "Due"),
-	...dateParameters("scheduled", "Scheduled"),
-	...dateParameters("start", "Starting"),
+	...DATE_RANGE_PARAMS.map(({ name, description }) =>
+		queryParameter(name, `${description} As ${DATE_EXPRESSION_FORMS}.`, { type: "string" }),
+	),
 	queryParameter("overdue", "`true`: only open tasks due before today.", BOOLEAN_FLAG),
-	commaListParameter("hasDate", "Dates every task must have.", [...FILTER_DATE_FIELDS]),
-	commaListParameter("noDate", "Dates no task may have.", [...FILTER_DATE_FIELDS]),
+	commaListParameter("hasDate", "Dates every task must have.", [...TASK_DATE_FIELDS]),
+	commaListParameter("noDate", "Dates no task may have.", [...TASK_DATE_FIELDS]),
 	queryParameter("respectGlobalQuery", "Apply the path exclusions of the Tasks global query.", {
 		...BOOLEAN_FLAG,
 		default: "true",
 	}),
-	commaListParameter(
-		"sort",
-		'Sort keys: due, scheduled, start, priority, path; prefix "-" for descending.',
-	),
+	commaListParameter("sort", `Sort keys; prefix "-" for descending.`, [...SORT_FIELDS]),
 	fieldsParameter,
 	queryParameter("limit", "Page size. Follow `nextOffset` for the next page.", {
 		type: "integer",

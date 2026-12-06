@@ -20,6 +20,17 @@ export interface TaskDatesDto {
 	cancelled: string | null;
 }
 
+export const TASK_DATE_FIELDS = [
+	"due",
+	"scheduled",
+	"start",
+	"created",
+	"done",
+	"cancelled",
+] as const satisfies readonly (keyof TaskDatesDto)[];
+
+export type TaskDateField = (typeof TASK_DATE_FIELDS)[number];
+
 export interface TaskDto {
 	id: string;
 	path: string;

@@ -33,7 +33,7 @@ export async function listTasks(
 	context: ExtensionContext,
 	params: unknown,
 ): Promise<TaskSelection> {
-	const query = parseTaskQuery(params);
+	const query = parseTaskQuery(params, context.today());
 	ensureTasksReady(context.tasksSource);
 
 	const globalQuery = query.respectGlobalQuery

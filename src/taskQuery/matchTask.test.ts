@@ -16,7 +16,7 @@ const DONE = { symbol: "x", name: "Done", type: "DONE", nextStatusSymbol: " " };
 const CANCELLED = { symbol: "-", name: "Cancelled", type: "CANCELLED", nextStatusSymbol: " " };
 
 function matches(task: TaskDto, params: Record<string, string | string[]>): boolean {
-	return matchesTaskQuery(task, parseTaskQuery(params), TODAY);
+	return matchesTaskQuery(task, parseTaskQuery(params, TODAY), TODAY);
 }
 
 describe("matchesTaskQuery", () => {
@@ -99,6 +99,36 @@ describe("matchesTaskQuery", () => {
 
 		test("never match a task without that date", () => {
 			expect(matches(todo, { dueBefore: "2099-01-01" })).toBe(false);
+		});
+
+		test("match the done, created and cancelled dates", () => {
+			const task = toTaskDto(
+				makeTask({
+					doneDate: fakeDate("2026-12-04"),
+					createdDate: fakeDate("2026-11-20"),
+					cancelledDate: null,
+				}),
+			);
+
+			expect(matches(task, { doneOn: "yesterday", createdBefore: "-1w" })).toBe(true);
+			expect(matches(task, { doneAfter: "today" })).toBe(false);
+			expect(matches(task, { cancelledBefore: "2099-01-01" })).toBe(false);
+		});
+
+		test("happens matches when any of due, scheduled or start is in range", () => {
+			const task = toTaskDto(
+				makeTask({
+					startDate: fakeDate("2026-12-01"),
+					scheduledDate: fakeDate("2026-12-10"),
+					createdDate: fakeDate("2026-12-07"),
+				}),
+			);
+
+			expect(matches(task, { happensOn: "2026-12-10" })).toBe(true);
+			expect(matches(task, { happensBefore: "2026-12-02" })).toBe(true);
+			expect(matches(task, { happensAfter: "2026-12-11" })).toBe(false);
+			expect(matches(task, { happensOn: "2026-12-07" })).toBe(false);
+			expect(matches(todo, { happensBefore: "2099-01-01" })).toBe(false);
 		});
 	});
 

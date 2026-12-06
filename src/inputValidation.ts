@@ -1,11 +1,23 @@
 import { z } from "zod";
 
+import { isRelativeDate } from "./relativeDate";
 import { TaskApiError, type TaskErrorCode } from "./taskApiError";
 
-export const isoDate = z
-	.string()
-	.regex(/^\d{4}-\d{2}-\d{2}$/, "must be a YYYY-MM-DD date")
-	.refine(isCalendarDate, "is not a calendar date");
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+export const DATE_EXPRESSION_FORMS =
+	"YYYY-MM-DD, today, yesterday, tomorrow, or a number of days or weeks from today such as " +
+	"+3d or -1w";
+
+/** A YYYY-MM-DD date or a relative date, which callers resolve with `resolveDate`. */
+export const dateExpression = z.string().superRefine((value, context) => {
+	if (isRelativeDate(value)) return;
+	if (!ISO_DATE.test(value)) {
+		context.addIssue({ code: "custom", message: `must be ${DATE_EXPRESSION_FORMS}` });
+	} else if (!isCalendarDate(value)) {
+		context.addIssue({ code: "custom", message: "is not a calendar date" });
+	}
+});
 
 export const booleanFlag = z.enum(["true", "false"]).transform((flag) => flag === "true");
 

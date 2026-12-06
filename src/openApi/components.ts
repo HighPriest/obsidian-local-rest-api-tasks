@@ -1,6 +1,7 @@
 import type { OpenApiObject } from "obsidian-local-rest-api";
 
-import { TASK_PRIORITIES } from "../taskDto";
+import { DATE_EXPRESSION_FORMS } from "../inputValidation";
+import { TASK_DATE_FIELDS, TASK_PRIORITIES, type TaskDateField } from "../taskDto";
 
 type Components = Record<string, Record<string, OpenApiObject>>;
 
@@ -23,14 +24,25 @@ function nullable(schema: OpenApiObject): OpenApiObject {
 	return { anyOf: [schema, { type: "null" }] };
 }
 
-const taskDates = objectOf({
-	due: { ...NULLABLE_DATE, description: "📅 due date." },
-	scheduled: { ...NULLABLE_DATE, description: "⏳ scheduled date." },
-	start: { ...NULLABLE_DATE, description: "🛫 start date." },
-	created: { ...NULLABLE_DATE, description: "➕ created date." },
-	done: { ...NULLABLE_DATE, description: "✅ done date." },
-	cancelled: { ...NULLABLE_DATE, description: "❌ cancelled date." },
-});
+const DATE_DESCRIPTIONS: Record<TaskDateField, string> = {
+	due: "📅 due date.",
+	scheduled: "⏳ scheduled date.",
+	start: "🛫 start date.",
+	created: "➕ created date.",
+	done: "✅ done date.",
+	cancelled: "❌ cancelled date.",
+};
+
+function datePropertiesOf(schema: OpenApiObject): Record<string, OpenApiObject> {
+	return Object.fromEntries(
+		TASK_DATE_FIELDS.map((field) => [
+			field,
+			{ ...schema, description: DATE_DESCRIPTIONS[field] },
+		]),
+	);
+}
+
+const taskDates = objectOf(datePropertiesOf(NULLABLE_DATE));
 
 const taskProperties: Record<string, OpenApiObject> = {
 	id: { type: "string", description: "The task id other task routes take." },
@@ -96,8 +108,10 @@ const writableFields: Record<string, OpenApiObject> = {
 	dates: {
 		type: "object",
 		additionalProperties: false,
-		properties: taskDates.properties,
-		description: "Dates to set; null removes a date, and an absent date stays as it is.",
+		properties: datePropertiesOf({ type: ["string", "null"] }),
+		description:
+			`Dates to set, each as ${DATE_EXPRESSION_FORMS}; null removes a date, and an ` +
+			"absent date stays as it is.",
 	},
 };
 
@@ -109,8 +123,10 @@ const taskCreateInput: OpenApiObject = {
 	properties: {
 		path: { type: "string", minLength: 1, description: 'Vault path, e.g. "Projects/Home.md".' },
 		dailyNote: {
-			...DATE_FORMAT,
-			description: "Date of an existing daily note, from the Daily Notes core plugin.",
+			type: "string",
+			description:
+				"Date of an existing daily note, from the Daily Notes core plugin, as " +
+				`${DATE_EXPRESSION_FORMS}.`,
 		},
 		heading: {
 			type: "string",

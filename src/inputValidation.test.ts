@@ -1,20 +1,26 @@
 import { z } from "zod";
 
-import { isoDate, parseOrThrow } from "./inputValidation";
+import { dateExpression, parseOrThrow } from "./inputValidation";
 import { TaskErrorCode } from "./taskApiError";
 
-describe("isoDate", () => {
-	test.each(["2026-12-06", "2028-02-29"])("accepts %s", (date) => {
-		expect(isoDate.safeParse(date).success).toBe(true);
-	});
+describe("dateExpression", () => {
+	test.each(["2026-12-06", "2028-02-29", "today", "Tomorrow", "+3d", "-2w"])(
+		"accepts %s",
+		(date) => {
+			expect(dateExpression.safeParse(date).success).toBe(true);
+		},
+	);
 
-	test.each(["2026-02-30", "2026-13-01", "2026-1-01", "06.12.2026"])("rejects %s", (date) => {
-		expect(isoDate.safeParse(date).success).toBe(false);
-	});
+	test.each(["2026-02-30", "2026-13-01", "2026-1-01", "06.12.2026", "+1m", "next week"])(
+		"rejects %s",
+		(date) => {
+			expect(dateExpression.safeParse(date).success).toBe(false);
+		},
+	);
 });
 
 describe("parseOrThrow", () => {
-	const schema = z.object({ due: isoDate });
+	const schema = z.object({ due: dateExpression });
 
 	test("returns the parsed input", () => {
 		expect(parseOrThrow(schema, { due: "2026-12-06" }, TaskErrorCode.InvalidBody)).toEqual({

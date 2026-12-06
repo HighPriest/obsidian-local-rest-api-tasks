@@ -1,4 +1,5 @@
 import type { TaskDto, TaskPriority } from "../taskDto";
+import { earliestHappensDate } from "./happensDates";
 import type { SortKey } from "./parseTaskQuery";
 
 type TaskComparator = (first: TaskDto, second: TaskDto) => number;
@@ -11,6 +12,16 @@ const PRIORITY_RANK: Record<TaskPriority, number> = {
 	low: 4,
 	lowest: 5,
 };
+
+const STATUS_TYPE_ORDER = [
+	"IN_PROGRESS",
+	"TODO",
+	"ON_HOLD",
+	"DONE",
+	"CANCELLED",
+	"NON_TASK",
+	"EMPTY",
+];
 
 export function compareTasks(sortKeys: SortKey[]): TaskComparator {
 	return (first, second) => {
@@ -27,11 +38,29 @@ function compareBySortKey(first: TaskDto, second: TaskDto, { field, descending }
 	switch (field) {
 		case "priority":
 			return direction * (PRIORITY_RANK[first.priority] - PRIORITY_RANK[second.priority]);
+		case "status":
+			return direction * (statusRank(first) - statusRank(second));
+		case "description":
+			return (
+				direction *
+				first.description.toLowerCase().localeCompare(second.description.toLowerCase())
+			);
 		case "path":
 			return direction * compareLocation(first, second);
+		case "happens":
+			return compareDatesUndatedLast(
+				earliestHappensDate(first),
+				earliestHappensDate(second),
+				direction,
+			);
 		default:
 			return compareDatesUndatedLast(first.dates[field], second.dates[field], direction);
 	}
+}
+
+function statusRank(task: TaskDto): number {
+	const rank = STATUS_TYPE_ORDER.indexOf(task.status.type);
+	return rank === -1 ? STATUS_TYPE_ORDER.length : rank;
 }
 
 function compareDatesUndatedLast(

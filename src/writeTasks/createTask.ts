@@ -14,7 +14,7 @@ export async function createTask(
 	context: ExtensionContext,
 	body: unknown,
 ): Promise<TaskWriteResult> {
-	const input = parseCreateTaskInput(body);
+	const input = parseCreateTaskInput(body, context.today());
 	ensureTasksReady(context.tasksSource);
 	const status = await findStatus(context, input.status ?? TODO_SYMBOL);
 	const { globalFilter, setCreatedDate } = await context.tasksSource.newTaskSettings();

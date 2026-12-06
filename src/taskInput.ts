@@ -1,6 +1,12 @@
 import { z } from "zod";
 
-import { booleanFlag, isoDate, parseOrThrow } from "./inputValidation";
+import {
+	booleanFlag,
+	DATE_EXPRESSION_FORMS,
+	dateExpression,
+	parseOrThrow,
+} from "./inputValidation";
+import { resolveDate } from "./relativeDate";
 import { TaskApiError, TaskErrorCode } from "./taskApiError";
 import { TASK_PRIORITIES } from "./taskDto";
 
@@ -23,12 +29,12 @@ const tag = z
 
 const datesInput = z
 	.object({
-		due: isoDate.nullable().describe("📅 due date"),
-		scheduled: isoDate.nullable().describe("⏳ scheduled date"),
-		start: isoDate.nullable().describe("🛫 start date"),
-		created: isoDate.nullable().describe("➕ created date"),
-		done: isoDate.nullable().describe("✅ done date"),
-		cancelled: isoDate.nullable().describe("❌ cancelled date"),
+		due: dateExpression.nullable().describe("📅 due date"),
+		scheduled: dateExpression.nullable().describe("⏳ scheduled date"),
+		start: dateExpression.nullable().describe("🛫 start date"),
+		created: dateExpression.nullable().describe("➕ created date"),
+		done: dateExpression.nullable().describe("✅ done date"),
+		cancelled: dateExpression.nullable().describe("❌ cancelled date"),
 	})
 	.partial()
 	.strict();
@@ -51,7 +57,7 @@ const optionalTaskFields = z
 			.describe("Keep or delete the line once the task is done; null removes the rule."),
 		taskId: tasksId.nullable().describe("The task's 🆔 value; null removes it."),
 		dependsOn: z.array(tasksId).describe("🆔 values of the tasks this one waits for (⛔)."),
-		dates: datesInput.describe("Dates as YYYY-MM-DD; null removes a date."),
+		dates: datesInput.describe(`Dates as ${DATE_EXPRESSION_FORMS}; null removes a date.`),
 	})
 	.partial();
 
@@ -62,9 +68,11 @@ export const createTaskInputSchema = optionalTaskFields
 			.min(1)
 			.optional()
 			.describe('Vault path of the note, e.g. "Projects/Home.md"; give this or dailyNote.'),
-		dailyNote: isoDate
+		dailyNote: dateExpression
 			.optional()
-			.describe("Date of the daily note to write to, as YYYY-MM-DD; give this or path."),
+			.describe(
+				`Date of the daily note to write to, as ${DATE_EXPRESSION_FORMS}; give this or path.`,
+			),
 		heading: singleLineText
 			.optional()
 			.describe('Heading to write under; default "Tasks" in daily notes, else the note end.'),
@@ -80,20 +88,39 @@ export const updateTaskInputSchema = optionalTaskFields.strict();
 
 const deleteTaskOptionsSchema = z.object({ cascade: booleanFlag.default("false") }).strict();
 
+type DatesInput = z.output<typeof datesInput>;
 export type CreateTaskInput = z.output<typeof createTaskInputSchema>;
 export type UpdateTaskInput = z.output<typeof updateTaskInputSchema>;
 export type DeleteTaskOptions = z.output<typeof deleteTaskOptionsSchema>;
 
-export function parseCreateTaskInput(body: unknown): CreateTaskInput {
-	return parseOrThrow(createTaskInputSchema, body, TaskErrorCode.InvalidBody);
+export function parseCreateTaskInput(body: unknown, today: string): CreateTaskInput {
+	const input = parseOrThrow(createTaskInputSchema, body, TaskErrorCode.InvalidBody);
+	const withDates = withResolvedDates(input, today);
+	return input.dailyNote === undefined
+		? withDates
+		: { ...withDates, dailyNote: resolveDate(input.dailyNote, today) };
 }
 
-export function parseUpdateTaskInput(body: unknown): UpdateTaskInput {
+export function parseUpdateTaskInput(body: unknown, today: string): UpdateTaskInput {
 	const changes = parseOrThrow(updateTaskInputSchema, body, TaskErrorCode.InvalidBody);
 	if (Object.keys(changes).length === 0) {
 		throw new TaskApiError(TaskErrorCode.InvalidBody, "Give at least one field to change.");
 	}
-	return changes;
+	return withResolvedDates(changes, today);
+}
+
+function withResolvedDates<Input extends { dates?: DatesInput }>(
+	input: Input,
+	today: string,
+): Input {
+	if (input.dates === undefined) return input;
+	const resolved = Object.fromEntries(
+		Object.entries(input.dates).map(([field, date]) => [
+			field,
+			date === null ? null : resolveDate(date, today),
+		]),
+	);
+	return { ...input, dates: resolved };
 }
 
 export function parseDeleteTaskOptions(query: unknown): DeleteTaskOptions {

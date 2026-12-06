@@ -44,6 +44,22 @@ describe("POST /tasks/", () => {
 		);
 	});
 
+	test("resolves relative dates, the daily note's included, against today", async () => {
+		const { app, host } = setUpWritableVault({ "Journal/2026-12-06.md": "## Tasks\n" });
+		setDailyNotesOptions(app, { folder: "Journal", format: "YYYY-MM-DD" });
+
+		const response = await create(host, {
+			dailyNote: "tomorrow",
+			description: "Buy milk",
+			dates: { due: "+2d", created: "today" },
+		});
+
+		expect(response.status).toBe(201);
+		expect(readNote(app, "Journal/2026-12-06.md")).toBe(
+			"## Tasks\n- [ ] Buy milk ➕ 2026-12-05 📅 2026-12-07\n",
+		);
+	});
+
 	test("writes under the Tasks heading of a daily note by default", async () => {
 		const { app, host } = setUpWritableVault({
 			"Journal/2026-12-06.md": "# Sunday\n## Tasks\n- [ ] a\n\n## Notes\ntext\n",

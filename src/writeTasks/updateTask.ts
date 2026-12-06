@@ -39,7 +39,7 @@ export async function updateTask(
 	body: unknown,
 ): Promise<TaskWriteResult> {
 	const taskKey = parseTaskKeyOrThrow(key);
-	const changes = parseUpdateTaskInput(body);
+	const changes = parseUpdateTaskInput(body, context.today());
 	ensureTasksReady(context.tasksSource);
 	const task = resolveTask(context, taskKey);
 	const current = toTaskDto(task);

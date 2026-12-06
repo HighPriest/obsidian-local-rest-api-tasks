@@ -75,9 +75,11 @@ src/
   taskDto.ts         maps an internal Task to the stable JSON shape
   taskId.ts          encodes and decodes task ids
   taskApiError.ts    error carrying HTTP status, error code and optional Retry-After
-  taskQuery/         list query: parseTaskQuery, matchTask, compareTasks, globalQuery, selectTasks,
+  taskQuery/         list query: parseTaskQuery, dateRangeParams, matchTask, happensDates,
+                     compareTasks, globalQuery, selectTasks,
                      pickTaskFields
-  inputValidation.ts shared zod pieces (isoDate, booleanFlag) and parseOrThrow → 400
+  inputValidation.ts shared zod pieces (dateExpression, booleanFlag) and parseOrThrow → 400
+  relativeDate.ts    resolves today, tomorrow, +3d, -1w against a given today
   taskInput.ts       create/update/delete input schemas, shared by REST and MCP
   resolveTask.ts     readiness checks and task/note/status lookups shared by reads and writes
   readTasks.ts       list/get/statuses/note tasks, used by routes and MCP
@@ -566,6 +568,21 @@ Decisions made while building it:
   response always carries the resolved `YYYY-MM-DD`. Anything else is a 400, as now.
 - `parseTaskQuery` takes `today` as an argument; the relative-date parser is a pure module with
   its own tests.
+
+Decisions made while building it:
+
+- The zod schemas stay static, and accept a date expression (`dateExpression` in
+  `inputValidation.ts`). The host turns them into the MCP tools' JSON Schema, so a schema bound
+  to today could not be built there. `parseTaskQuery`, `parseCreateTaskInput` and
+  `parseUpdateTaskInput` take `today` and resolve the expressions after parsing.
+  `dateExpression` replaces `isoDate`. OpenAPI input dates drop the `YYYY-MM-DD` pattern, and
+  response dates keep it.
+- `taskQuery/dateRangeParams.ts` lists the range parameters with their descriptions, and the zod
+  schema, the MCP arguments and the OpenAPI parameters are built from it. Sort keys are listed
+  from `SORT_FIELDS` the same way.
+- Tasks 8.6 has an `ON_HOLD` status type. The `status` sort follows Tasks' own order: in progress,
+  todo, on hold, done, cancelled, non-task, empty, then any type it does not know. `open` counts
+  on hold as open, since it is not in the closed set.
 
 ## Task 14: Dependencies and urgency (blocked/blocking filters, urgency sort, detail links)
 

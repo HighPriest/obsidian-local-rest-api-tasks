@@ -1,4 +1,5 @@
 import type { TaskDto } from "../taskDto";
+import { happensDates } from "./happensDates";
 import type { DateRange, TaskQuery } from "./parseTaskQuery";
 
 const CLOSED_STATUS_TYPES = new Set(["DONE", "CANCELLED", "NON_TASK"]);
@@ -65,8 +66,11 @@ function matchesText(task: TaskDto, text: string | undefined): boolean {
 }
 
 function matchesDateRange(task: TaskDto, range: DateRange): boolean {
-	const date = task.dates[range.field];
-	if (date === null) return false;
+	const dates = range.field === "happens" ? happensDates(task) : [task.dates[range.field]];
+	return dates.some((date) => date !== null && isInRange(date, range));
+}
+
+function isInRange(date: string, range: DateRange): boolean {
 	return (
 		(range.before === undefined || date < range.before) &&
 		(range.after === undefined || date > range.after) &&

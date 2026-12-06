@@ -38,6 +38,17 @@ describe("PATCH /tasks/{id}/", () => {
 		expect(response.body.tasks).toEqual([expect.objectContaining({ raw: updated })]);
 	});
 
+	test("resolves relative dates against today", async () => {
+		const line = "- [ ] Buy milk";
+		const { app, host } = setUpWritableVault({ "Inbox.md": line });
+
+		await update(host, encodeTaskId("Inbox.md", 1, line), {
+			dates: { due: "tomorrow", scheduled: "+1w", start: null },
+		});
+
+		expect(readNote(app, "Inbox.md")).toBe("- [ ] Buy milk ⏳ 2026-12-12 📅 2026-12-06");
+	});
+
 	test("keeps the global filter that Tasks hides but keeps in the description", async () => {
 		const line = "- [ ] #task Buy milk";
 		const { app, host, tasksPlugin } = setUpWritableVault({ "Inbox.md": line });

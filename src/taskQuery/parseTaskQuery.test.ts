@@ -1,9 +1,11 @@
 import { TaskApiError } from "../taskApiError";
 import { parseNoteTasksFields, parseTaskQuery } from "./parseTaskQuery";
 
+const TODAY = "2026-12-05";
+
 describe("parseTaskQuery", () => {
 	test("applies defaults to an empty query", () => {
-		expect(parseTaskQuery({})).toEqual({
+		expect(parseTaskQuery({}, TODAY)).toEqual({
 			statuses: [],
 			excludedStatuses: [],
 			pathPrefixes: [],
@@ -24,30 +26,33 @@ describe("parseTaskQuery", () => {
 	});
 
 	test("parses every filter", () => {
-		const query = parseTaskQuery({
-			status: "todo,/",
-			excludeStatus: "cancelled",
-			open: "true",
-			path: "Work/",
-			excludePath: "Work/Archive/",
-			tag: "#work,home",
-			excludeTag: "someday",
-			heading: "Next",
-			recurring: "false",
-			text: "report",
-			priority: "high,highest",
-			dueBefore: "2026-12-31",
-			dueAfter: "2026-12-01",
-			scheduledOn: "2026-12-05",
-			overdue: "true",
-			hasDate: "due,start",
-			noDate: "scheduled",
-			respectGlobalQuery: "false",
-			sort: "-priority,due",
-			fields: "description,status",
-			limit: "20",
-			offset: "40",
-		});
+		const query = parseTaskQuery(
+			{
+				status: "todo,/",
+				excludeStatus: "cancelled",
+				open: "true",
+				path: "Work/",
+				excludePath: "Work/Archive/",
+				tag: "#work,home",
+				excludeTag: "someday",
+				heading: "Next",
+				recurring: "false",
+				text: "report",
+				priority: "high,highest",
+				dueBefore: "2026-12-31",
+				dueAfter: "2026-12-01",
+				scheduledOn: "2026-12-05",
+				overdue: "true",
+				hasDate: "due,start",
+				noDate: "scheduled",
+				respectGlobalQuery: "false",
+				sort: "-priority,due",
+				fields: "description,status",
+				limit: "20",
+				offset: "40",
+			},
+			TODAY,
+		);
 
 		expect(query).toEqual({
 			statuses: ["todo", "/"],
@@ -79,16 +84,65 @@ describe("parseTaskQuery", () => {
 		});
 	});
 
+	test("parses a range for every date field and happens, resolving relative dates", () => {
+		const query = parseTaskQuery(
+			{
+				createdAfter: "-1w",
+				doneOn: "yesterday",
+				cancelledBefore: "2026-12-01",
+				happensBefore: "+3d",
+				dueOn: "today",
+			},
+			TODAY,
+		);
+
+		expect(query.dateRanges).toEqual([
+			{ field: "due", on: "2026-12-05" },
+			{ field: "created", after: "2026-11-28" },
+			{ field: "done", on: "2026-12-04" },
+			{ field: "cancelled", before: "2026-12-01" },
+			{ field: "happens", before: "2026-12-08" },
+		]);
+	});
+
+	test("takes every date field in hasDate and noDate", () => {
+		const query = parseTaskQuery({ hasDate: "created,done", noDate: "cancelled" }, TODAY);
+
+		expect(query).toMatchObject({
+			requiredDates: ["created", "done"],
+			absentDates: ["cancelled"],
+		});
+	});
+
+	test("parses every sort key", () => {
+		const query = parseTaskQuery(
+			{ sort: "created,-done,cancelled,happens,status,description" },
+			TODAY,
+		);
+
+		expect(query.sort).toEqual([
+			{ field: "created", descending: false },
+			{ field: "done", descending: true },
+			{ field: "cancelled", descending: false },
+			{ field: "happens", descending: false },
+			{ field: "status", descending: false },
+			{ field: "description", descending: false },
+		]);
+	});
+
 	test("keeps the space symbol of the Todo status", () => {
-		expect(parseTaskQuery({ status: " ,x" }).statuses).toEqual([" ", "x"]);
+		expect(parseTaskQuery({ status: " ,x" }, TODAY).statuses).toEqual([" ", "x"]);
 	});
 
 	test("takes paths and headings whole, commas included, and repeated for several", () => {
-		const query = parseTaskQuery({
-			path: ["Work, Home/", "Archive/"],
-			excludePath: "Work, Home/Old/",
-			heading: "Next, maybe",
-		});
+		const query = parseTaskQuery(
+			{
+				path: ["Work, Home/", "Archive/"],
+				excludePath: "Work, Home/Old/",
+				heading: "Next, maybe",
+			},
+			TODAY,
+		);
 
 		expect(query).toMatchObject({
 			pathPrefixes: ["Work, Home/", "Archive/"],
@@ -98,7 +152,7 @@ describe("parseTaskQuery", () => {
 	});
 
 	test("takes an array for a comma-separated parameter, each value whole", () => {
-		expect(parseTaskQuery({ status: ["todo", "done"], tag: ["a,b"] })).toMatchObject({
+		expect(parseTaskQuery({ status: ["todo", "done"], tag: ["a,b"] }, TODAY)).toMatchObject({
 			statuses: ["todo", "done"],
 			tags: ["a,b"],
 		});
@@ -109,7 +163,9 @@ describe("parseTaskQuery", () => {
 		["a malformed date", { dueBefore: "05.12.2026" }],
 		["an unknown priority", { priority: "urgent" }],
 		["an unknown sort field", { sort: "colour" }],
-		["an unknown date field", { hasDate: "done" }],
+		["an unknown date field", { hasDate: "happens" }],
+		["a relative date in months", { dueBefore: "+1m" }],
+		["a date that is not on the calendar", { doneOn: "2026-02-30" }],
 		["an unknown task field", { fields: "description,colour" }],
 		["a limit over 1000", { limit: "1001" }],
 		["a negative offset", { offset: "-1" }],
@@ -118,8 +174,10 @@ describe("parseTaskQuery", () => {
 		["an empty path", { path: "" }],
 		["a date both required and ruled out", { hasDate: "due,start", noDate: "due" }],
 	])("rejects %s with a 400 invalid_query error", (_description, params) => {
-		expect(() => parseTaskQuery(params)).toThrow(expect.objectContaining({ errorCode: 40030 }));
-		expect(() => parseTaskQuery(params)).toThrow(TaskApiError);
+		expect(() => parseTaskQuery(params, TODAY)).toThrow(
+			expect.objectContaining({ errorCode: 40030 }),
+		);
+		expect(() => parseTaskQuery(params, TODAY)).toThrow(TaskApiError);
 	});
 });
 
