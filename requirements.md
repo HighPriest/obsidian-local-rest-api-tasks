@@ -764,7 +764,20 @@ vault (6623 tasks), following `.local/mcp-live-test.md` (git-ignored):
     progress, not done, so recurrence through a batch was not checked.
 - Left as is: a heading indented by one to three spaces counts as a heading for create and move,
   but not for the task's `heading`, which comes from Tasks' `precedingHeader`.
-- Still to do: the REST routes and `/tasks/summary/` through curl, and `/openapi.yaml` rendering.
+
+The failures became Tasks 19–22. With those fixed, on 2026-12-07:
+
+- Over MCP: `-priority` puts the high priority first; tool errors carry `errorCode` (`40030`,
+  `40034`); a move under a heading lands before its first subheading; a batch that updates a
+  recurring task to done writes the done line and the next occurrence, and a toggle in the same
+  batch follows the status cycle.
+- Over REST (`.local/rest-live-test.mjs`, git-ignored, against the test notes): list paging,
+  `fields`, `-priority`, repeated `path`, `excludeTag`, `heading`, `recurring`, relative
+  `happensBefore`, the `40030` conflict, the summary agreeing with the list, dependencies, note
+  tasks, create before the first subheading, update, toggle, move, `40034`, batch, the `40032`
+  batch check and delete all passed.
+- `/openapi.yaml` as served by the host: every `$ref` resolves, and all nine task paths are under
+  the Tasks tag.
 
 ## Task 19: `-priority` puts the highest priority first, as `-urgency` does
 

@@ -15,7 +15,7 @@
 - [x] Task 15: Task summary with counts and grouping
 - [x] Task 16: Move a task to another note or heading
 - [x] Task 17: Batch operations
-- [ ] Task 18: Verify the new features in the running Obsidian vault
+- [x] Task 18: Verify the new features in the running Obsidian vault
 - [x] Task 19: `-priority` puts the highest priority first, as `-urgency` does
 - [x] Task 20: MCP tool errors carry the error code
 - [x] Task 21: A task written under a heading goes before the heading's first subheading
