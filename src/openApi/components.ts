@@ -1,0 +1,237 @@
+import type { OpenApiObject } from "obsidian-local-rest-api";
+
+import { TASK_PRIORITIES } from "../taskDto";
+
+type Components = Record<string, Record<string, OpenApiObject>>;
+
+export function schemaRef(name: string): OpenApiObject {
+	return { $ref: `#/components/schemas/${name}` };
+}
+
+const DATE_FORMAT = { type: "string", format: "date", pattern: "^\\d{4}-\\d{2}-\\d{2}$" };
+const NULLABLE_DATE = { ...DATE_FORMAT, type: ["string", "null"] };
+const TASKS_ID = { type: "string", pattern: "^[A-Za-z0-9_-]+$" };
+
+function objectOf(
+	properties: Record<string, OpenApiObject>,
+	required = Object.keys(properties),
+): OpenApiObject {
+	return { type: "object", properties, required };
+}
+
+function nullable(schema: OpenApiObject): OpenApiObject {
+	return { anyOf: [schema, { type: "null" }] };
+}
+
+const taskDates = objectOf({
+	due: { ...NULLABLE_DATE, description: "📅 due date." },
+	scheduled: { ...NULLABLE_DATE, description: "⏳ scheduled date." },
+	start: { ...NULLABLE_DATE, description: "🛫 start date." },
+	created: { ...NULLABLE_DATE, description: "➕ created date." },
+	done: { ...NULLABLE_DATE, description: "✅ done date." },
+	cancelled: { ...NULLABLE_DATE, description: "❌ cancelled date." },
+});
+
+const task = objectOf({
+	id: { type: "string", description: "The task id other task routes take." },
+	path: { type: "string", description: "Vault path of the note." },
+	line: { type: "integer", minimum: 1, description: "1-based line number in the note." },
+	status: schemaRef("TaskStatus"),
+	description: {
+		type: "string",
+		description: "The task text without its fields, tags and the global filter included.",
+	},
+	tags: { type: "array", items: { type: "string" }, description: "Tags, each with its #." },
+	priority: { type: "string", enum: TASK_PRIORITIES },
+	dates: schemaRef("TaskDates"),
+	recurrence: { type: ["string", "null"], description: '🔁 rule, e.g. "every week".' },
+	onCompletion: { type: ["string", "null"], description: "🏁 action: keep or delete." },
+	taskId: { type: ["string", "null"], description: "The task's 🆔 value." },
+	dependsOn: {
+		type: "array",
+		items: { type: "string" },
+		description: "⛔ 🆔 values of the tasks this one waits for.",
+	},
+	blockLink: { type: ["string", "null"], description: 'Block link, e.g. "^abc".' },
+	heading: { type: ["string", "null"], description: "The nearest heading above the task." },
+	raw: { type: "string", description: "The task line as written in the note." },
+});
+
+const writableFields: Record<string, OpenApiObject> = {
+	description: {
+		type: "string",
+		minLength: 1,
+		description: "The task text on one line, tags included.",
+	},
+	status: {
+		type: "string",
+		minLength: 1,
+		maxLength: 1,
+		description: 'Status symbol, e.g. " " or "x"; `GET /tasks/statuses/` lists them.',
+	},
+	priority: { type: "string", enum: TASK_PRIORITIES, description: '"none" removes it.' },
+	recurrence: {
+		type: ["string", "null"],
+		minLength: 1,
+		description: '🔁 rule, e.g. "every week"; null removes it.',
+	},
+	onCompletion: {
+		type: ["string", "null"],
+		enum: ["keep", "delete", null],
+		description: "🏁 keep or delete the line once done; null removes the rule.",
+	},
+	taskId: { ...TASKS_ID, type: ["string", "null"], description: "🆔 value; null removes it." },
+	dependsOn: {
+		type: "array",
+		items: TASKS_ID,
+		description: "⛔ 🆔 values of the tasks this one waits for.",
+	},
+	dates: {
+		type: "object",
+		additionalProperties: false,
+		properties: taskDates.properties,
+		description: "Dates to set; null removes a date, and an absent date stays as it is.",
+	},
+};
+
+const taskCreateInput: OpenApiObject = {
+	type: "object",
+	additionalProperties: false,
+	required: ["description"],
+	description: "Give the note as `path` or `dailyNote`, not both.",
+	properties: {
+		path: { type: "string", minLength: 1, description: 'Vault path, e.g. "Projects/Home.md".' },
+		dailyNote: {
+			...DATE_FORMAT,
+			description: "Date of an existing daily note, from the Daily Notes core plugin.",
+		},
+		heading: {
+			type: "string",
+			minLength: 1,
+			description:
+				"Heading to write under. Defaults to the heading set in the extension's " +
+				'settings ("Tasks") for a daily note, else the task goes at the end of the note.',
+		},
+		tags: {
+			type: "array",
+			items: { type: "string", pattern: "^#?[^\\s#]+$" },
+			description: "Tags to append to the description, with or without #.",
+		},
+		...writableFields,
+	},
+};
+
+const taskUpdateInput: OpenApiObject = {
+	type: "object",
+	additionalProperties: false,
+	minProperties: 1,
+	description: "The fields to change; every other field stays as it is.",
+	properties: writableFields,
+};
+
+const writtenLine = objectOf({
+	id: { type: "string", description: "The id of the line as written." },
+	line: { type: "integer", minimum: 1 },
+	raw: { type: "string" },
+});
+
+const schemas: Record<string, OpenApiObject> = {
+	TaskStatus: objectOf({
+		symbol: { type: "string", description: 'The character between the brackets, e.g. "x".' },
+		name: { type: "string" },
+		type: {
+			type: "string",
+			description: "TODO, IN_PROGRESS, DONE, CANCELLED, NON_TASK or EMPTY.",
+		},
+	}),
+	TaskDates: taskDates,
+	Task: task,
+	TaskDetail: {
+		allOf: [
+			schemaRef("Task"),
+			objectOf({
+				parentTask: nullable(schemaRef("Task")),
+				childTasks: { type: "array", items: schemaRef("Task") },
+			}),
+		],
+	},
+	TaskList: objectOf({
+		total: { type: "integer", description: "Tasks matching the filters, before paging." },
+		offset: { type: "integer" },
+		limit: { type: "integer" },
+		tasks: { type: "array", items: schemaRef("Task") },
+		ignoredGlobalQuery: {
+			type: "array",
+			items: { type: "string" },
+			description: "Lines of the Tasks global query this extension could not apply.",
+		},
+	}),
+	NoteTasks: objectOf({
+		path: { type: "string" },
+		tasks: { type: "array", items: schemaRef("Task"), description: "In line order." },
+	}),
+	TaskStatusList: objectOf({
+		statuses: {
+			type: "array",
+			items: objectOf({
+				symbol: { type: "string" },
+				name: { type: "string" },
+				type: { type: "string" },
+				nextSymbol: { type: "string", description: "The status a toggle moves to." },
+			}),
+		},
+	}),
+	TaskCreateInput: taskCreateInput,
+	TaskUpdateInput: taskUpdateInput,
+	TaskWriteResult: objectOf({
+		written: {
+			type: "array",
+			items: writtenLine,
+			description: "The lines written: none, one, or two for a recurring task done.",
+		},
+		tasks: {
+			type: "array",
+			items: schemaRef("Task"),
+			description:
+				"The written lines as Tasks indexed them, when it did so within 2 seconds.",
+		},
+	}),
+	TaskDeleteResult: objectOf({
+		deleted: {
+			type: "array",
+			items: objectOf({ line: { type: "integer", minimum: 1 }, raw: { type: "string" } }),
+		},
+	}),
+};
+
+export const TASK_ID_PARAMETER = "TaskId";
+export const TASKS_UNAVAILABLE_RESPONSE = "TasksUnavailable";
+
+export const TASKS_COMPONENTS: Components = {
+	schemas,
+	parameters: {
+		[TASK_ID_PARAMETER]: {
+			name: "id",
+			in: "path",
+			required: true,
+			description:
+				"A task id from a task list (`<base64url path>:<line>:<hash>`, stale once the " +
+				"line changes), or a Tasks 🆔 value.",
+			schema: { type: "string" },
+		},
+	},
+	responses: {
+		[TASKS_UNAVAILABLE_RESPONSE]: {
+			description:
+				"`50330`: the Tasks plugin is not enabled. `50331`: it is still indexing the " +
+				"vault; retry after `Retry-After` seconds.",
+			headers: {
+				"Retry-After": {
+					description: "Seconds to wait before retrying, sent with `50331`.",
+					schema: { type: "integer" },
+				},
+			},
+			content: { "application/json": { schema: schemaRef("Error") } },
+		},
+	},
+};

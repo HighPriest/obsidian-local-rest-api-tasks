@@ -57,7 +57,7 @@ const sortKey = z
 	.transform((key) => ({ field: key.replace(/^-/, ""), descending: key.startsWith("-") }))
 	.pipe(z.object({ field: z.enum(SORT_FIELDS), descending: z.boolean() }));
 
-const taskQueryParamsSchema = z
+export const taskQueryParamsSchema = z
 	.object({
 		status: commaList(z.string()).optional(),
 		path: z.string().min(1).optional(),

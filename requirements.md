@@ -13,7 +13,7 @@ server configured in Claude Code, a separate server whose `obsidian_*` tools cal
 
 | Thing | Value |
 |---|---|
-| Host plugin | `obsidian-local-rest-api` ≥ 5.3.0 (extension API 3); developed against 5.6.0 (API 4) |
+| Host plugin | `obsidian-local-rest-api` ≥ 5.4.0 (extension API 4); developed against 5.6.0 |
 | Tasks plugin | `obsidian-tasks-plugin`, developed against 8.6.0, emoji task format |
 | Reference | https://github.com/coddingtonbear/obsidian-local-rest-api-sample-api-extension (branch `master`) |
 | Development vault | `OBSIDIAN_VAULT`, or the path in the git-ignored `.local/vault-path` |
@@ -29,10 +29,10 @@ register whenever the host announces itself.
 - TypeScript, strict mode. esbuild bundle, jest + ts-jest + supertest, as in the sample.
 - Depend on `obsidian-local-rest-api` as a dev dependency and keep its peer dependencies
   (`obsidian`, `zod`, `@types/express`) installed.
-- Request the lowest extension API version that covers what is used: 3 until Task 9 adds
-  `addState`, then 4. npm publishes `obsidian-local-rest-api` only up to 5.3.0 (API v3 types);
+- Request the lowest extension API version that covers what is used: 4, for `addState`
+  (host 5.4.0). npm publishes `obsidian-local-rest-api` only up to 5.3.0 (API v3 types);
   its `getAPI()` only checks `host.apiVersion >= requested`, so it works with the 5.6.0 host.
-  Task 9 types `addState` locally or installs the host package from the upstream `5.6.0` tag.
+  `src/extensionState.ts` types `addState` locally.
 - All access to Tasks plugin internals (`plugin.getTasks()`, `plugin.getState()`, status
   settings) goes through `src/tasksSource.ts` only, with feature detection. Nothing else may
   touch the Tasks plugin object.
@@ -88,7 +88,8 @@ src/
   writeTasks/        createTask, updateTask, toggleTask, deleteTask, used by routes and MCP
   routes.ts          REST
   mcp/               MCP tools: readTools, writeTools, toolParts, index (registerMcp)
-  openapi.ts         OpenAPI description
+  openApi/           OpenAPI description: components, paths, index (registerOpenApi)
+  extensionState.ts  the state published in GET / through addState
 scripts/
   deploy.mjs         copies main.js + manifest.json to the vault plugin folder
   version-bump.mjs   run by npm version: syncs manifest.json and versions.json
@@ -400,7 +401,7 @@ of the host. Nothing in the shipped code, scripts or docs may depend on this vau
 - The settings tab has one setting, the daily note heading; Tasks' own settings (global filter,
   created date) are read from Tasks, not duplicated.
 - Required host: 5.3.0 (`MINIMUM_HOST_VERSION`, named in the Notice), the first release whose
-  published package documents extension API 3. Task 9 raises it with API 4.
+  published package documents extension API 3. Task 9 raised it to 5.4.0 for API 4.
 - `manifest.json`/`package.json` keep the author `HighPriest` until the user chooses otherwise;
   no `repository` field until the GitHub repository exists. `minAppVersion` stays `1.13.1`.
 - `npm version` drives `scripts/version-bump.mjs`; `.npmrc` drops the `v` tag prefix, as Obsidian
@@ -420,6 +421,21 @@ of the host. Nothing in the shipped code, scripts or docs may depend on this vau
 - `addState`: Tasks availability, cache state, task count, extension version.
 - README: install, build, deploy, curl examples for every route, MCP tool list.
 
+Decisions made while building it:
+
+- `addState` needs API 4, which arrived in host 5.4.0. The user chose to require it: the plugin
+  requests API 4 and MINIMUM_HOST_VERSION is 5.4.0, so state is always published.
+- State is `{ version, tasksPlugin, taskCount }`; `taskCount` is null unless the cache is warm.
+  `read()` only counts cached tasks, well inside the host's 100 ms budget.
+- The OpenAPI description is written by hand (OpenAPI 3.2, JSON Schema type arrays for null).
+  Tests keep it in step with the code: every registered route has a path, the create/update
+  bodies and list parameters list exactly the zod schemas' keys, every `$ref` resolves, and
+  every error code appears. Errors reference the host's `Error` schema.
+- Paths come from the route constants. Both `/vault/{filename}/tasks/` and `/active/tasks/`
+  are documented, since the host serves a vault subresource under both.
+- If the host refuses the description (a name another extension took), the plugin logs a
+  warning and keeps its routes and tools.
+
 ## Task 10: Verify in the running Obsidian vault
 
 Manual checks, in addition to the standard verification:
@@ -427,6 +443,8 @@ Manual checks, in addition to the standard verification:
 - Reload Obsidian. The plugin loads with no console errors, also when lazy-plugins loads the
   host late.
 - `GET /` on the host lists the new routes and state.
+- `/openapi.yaml` includes the Tasks paths, components and state, and a viewer such as the
+  host's docs page renders them without reference errors.
 - curl each route with the API key against a test note.
 - The task tools appear on the host's MCP endpoint (`https://127.0.0.1:27124/mcp`, not the
   separate `obsidian` server) and work. The input schemas of the create and update tools list

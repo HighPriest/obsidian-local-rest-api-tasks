@@ -3,26 +3,27 @@ import {
 	ApiVersionUnsupportedError,
 	getAPI,
 	LOCAL_REST_API_PLUGIN_ID,
-	type LocalRestApiPublicApi,
 } from "obsidian-local-rest-api";
 
 import type { ExtensionContext } from "./context";
+import { type HostWithState, registerState } from "./extensionState";
 import { registerMcp } from "./mcp";
+import { registerOpenApi } from "./openApi";
 import { registerRoutes } from "./routes";
 import { type ExtensionSettings, parseSettings } from "./settings";
 import { TasksExtensionSettingTab } from "./settingTab";
 import { TasksSource } from "./tasksSource";
 
-export const REQUIRED_API_VERSION = 3;
+export const REQUIRED_API_VERSION = 4;
 
 /** The first Local REST API release known to provide `REQUIRED_API_VERSION`. */
-export const MINIMUM_HOST_VERSION = "5.3.0";
+export const MINIMUM_HOST_VERSION = "5.4.0";
 
 export const HOST_LOADED_EVENT = "obsidian-local-rest-api:loaded";
 
 export default class LocalRestApiTasksPlugin extends Plugin {
 	settings: ExtensionSettings = parseSettings({});
-	private api: LocalRestApiPublicApi | undefined;
+	private api: HostWithState | undefined;
 
 	async onload(): Promise<void> {
 		this.settings = parseSettings(await this.loadData());
@@ -60,6 +61,8 @@ export default class LocalRestApiTasksPlugin extends Plugin {
 		};
 		registerRoutes(api, context);
 		registerMcp(api, context);
+		registerOpenApi(api);
+		registerState(api, context, this.manifest.version);
 	}
 
 	private unregisterExtension(): void {
@@ -67,9 +70,11 @@ export default class LocalRestApiTasksPlugin extends Plugin {
 		this.api = undefined;
 	}
 
-	private findApi(): LocalRestApiPublicApi | undefined {
+	private findApi(): HostWithState | undefined {
 		try {
-			return getAPI(this.app, this.manifest, REQUIRED_API_VERSION);
+			// getAPI has checked that the host implements REQUIRED_API_VERSION.
+			return getAPI(this.app, this.manifest, REQUIRED_API_VERSION) as
+				HostWithState | undefined;
 		} catch (error) {
 			if (!(error instanceof ApiVersionUnsupportedError)) throw error;
 			new Notice(

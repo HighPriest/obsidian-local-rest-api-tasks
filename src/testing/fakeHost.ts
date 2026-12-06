@@ -19,6 +19,8 @@ import type {
 } from "obsidian-local-rest-api";
 import type { z } from "zod";
 
+import type { HostWithState, StateDefinition } from "../extensionState";
+
 export const API_KEY = "test-api-key";
 
 const HOST_PLUGIN_ID = "obsidian-local-rest-api";
@@ -32,7 +34,7 @@ export interface PositionalMcpTool {
 }
 
 export class FakeHost {
-	apiVersion = 3;
+	apiVersion = 4;
 	routePaths: string[] = [];
 	positionalTools: PositionalMcpTool[] = [];
 	tools: McpToolDefinition[] = [];
@@ -42,6 +44,9 @@ export class FakeHost {
 	subresources = new Map<string, express.Router>();
 	streamableEvents = new Map<string, StreamableEventDefinition>();
 	openApiDescriptions: OpenApiDescription[] = [];
+	states: StateDefinition[] = [];
+	/** Thrown by addOpenApiDescription, as the host does when a name is already taken. */
+	openApiError: Error | undefined;
 	unregisterCalls = 0;
 
 	readonly server = express();
@@ -69,8 +74,9 @@ export class FakeHost {
 		this.app.plugins.plugins[HOST_PLUGIN_ID] = { getPublicApi: () => this.api };
 	}
 
-	get api(): LocalRestApiPublicApi {
+	get api(): HostWithState {
 		return {
+			addState: (definition: StateDefinition) => void this.states.push(definition),
 			apiVersion: this.apiVersion,
 			addRoute: (path) => {
 				this.routePaths.push(path);
@@ -94,7 +100,10 @@ export class FakeHost {
 			addMcpPrompt: (definition) => void this.prompts.push(definition),
 			addStreamableEvent: (event, definition) =>
 				void this.streamableEvents.set(event, definition),
-			addOpenApiDescription: (description) => void this.openApiDescriptions.push(description),
+			addOpenApiDescription: (description) => {
+				if (this.openApiError) throw this.openApiError;
+				this.openApiDescriptions.push(description);
+			},
 			unregister: () => {
 				this.unregisterCalls += 1;
 			},

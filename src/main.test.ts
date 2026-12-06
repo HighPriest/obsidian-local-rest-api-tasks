@@ -2,6 +2,7 @@ import { App, Notice, type PluginManifest, type PluginSettingTab } from "obsidia
 
 import LocalRestApiTasksPlugin, { HOST_LOADED_EVENT } from "./main";
 import { LIST_TASKS_TOOL } from "./mcp";
+import { TASKS_OPENAPI } from "./openApi";
 import { TASKS_PATH } from "./routes";
 import { FakeHost } from "./testing/fakeHost";
 
@@ -57,6 +58,17 @@ describe("the plugin's lifecycle", () => {
 
 		expect(host.routePaths).toContain(TASKS_PATH);
 		expect(host.tools.map((tool) => tool.name)).toContain(LIST_TASKS_TOOL);
+		expect(host.openApiDescriptions).toEqual([TASKS_OPENAPI]);
+	});
+
+	test("publishes its state with its manifest version", async () => {
+		const { host, plugin } = setUp();
+		host.install();
+
+		await plugin.onload();
+
+		expect(host.states).toHaveLength(1);
+		expect(await host.states[0].read()).toMatchObject({ version: MANIFEST.version });
 	});
 
 	test("waits for the host when the host loads later", async () => {
@@ -94,7 +106,7 @@ describe("the plugin's lifecycle", () => {
 
 	test("shows a notice instead of registering with a host that is too old", async () => {
 		const { host, plugin } = setUp();
-		host.apiVersion = 2;
+		host.apiVersion = 3;
 		host.install();
 
 		await plugin.onload();
@@ -102,7 +114,7 @@ describe("the plugin's lifecycle", () => {
 		expect(host.routePaths).toEqual([]);
 		expect(shownNotices()).toEqual([
 			expect.stringMatching(
-				/needs extension API version 3.*Update Local REST API to 5.3.0 or later/s,
+				/needs extension API version 4.*Update Local REST API to 5.4.0 or later/s,
 			),
 		]);
 	});

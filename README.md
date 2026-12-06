@@ -1,0 +1,251 @@
+# Local REST API: Tasks
+
+An Obsidian plugin that adds
+[Obsidian Tasks](https://github.com/obsidian-tasks-group/obsidian-tasks) to
+[Local REST API with MCP](https://github.com/coddingtonbear/obsidian-local-rest-api). You can
+list, read, create, update, toggle and delete tasks over the REST API or through the host's MCP
+server.
+
+It reads tasks from the Tasks plugin's own cache. Lines are written in the Tasks emoji format,
+and toggling uses the Tasks plugin's toggle, so recurring tasks and ✅ dates behave as they do in
+the editor.
+
+It enforces no write policy of its own. Any client with the API key can change any note's tasks,
+so if a client should only write to some notes, enforce that in the client.
+
+## Requirements
+
+| Needs | Version |
+|---|---|
+| Obsidian (desktop) | 1.13.1 or later |
+| Local REST API with MCP | 5.4.0 or later (extension API 4) |
+| Tasks | Enabled. Developed against 8.6. |
+
+If the installed Local REST API is too old, a notice says which version to update to.
+
+## Install
+
+1. From the latest [release](../../releases), download `main.js` and `manifest.json`.
+2. Copy them to `<vault>/.obsidian/plugins/local-rest-api-tasks/`.
+3. In Obsidian, reload plugins and enable **Local REST API: Tasks**.
+
+The plugin registers with Local REST API when that plugin loads, including when it loads later
+(for example, through a lazy-loading plugin).
+
+## Settings
+
+**Daily note heading**: the heading a new task goes under when it is created in a daily note
+and the request names no heading. The default is `Tasks`.
+
+When a task is created, the plugin follows these Tasks settings:
+
+- **Global filter**: the filter is prepended when the description lacks it.
+- **Set created date**: today's ➕ date is added unless the request gives `dates.created`.
+
+## Task ids
+
+Every task carries an `id` of the form `<base64url path>:<1-based line>:<8 hex hash>`. An id goes
+stale once the task's line changes, and a request with a stale id answers `409`. List or get
+the task again for a fresh id. Anywhere an id is accepted, the task's Tasks 🆔 value works too.
+
+## REST API
+
+All routes need the host's API key. The host serves HTTPS on port 27124 with a self-signed
+certificate. Trust its certificate (from `/obsidian-local-rest-api.crt`), or pass `-k` to curl as
+below.
+
+```sh
+export API="https://127.0.0.1:27124"
+export AUTH="Authorization: Bearer <your API key>"
+```
+
+| Method | Route | Does |
+|---|---|---|
+| GET | `/tasks/` | List tasks, filtered, sorted and paged |
+| POST | `/tasks/` | Create a task (`201`) |
+| GET | `/tasks/statuses/` | List the statuses configured in Tasks |
+| GET | `/tasks/{id}/` | Get a task with its parent and child tasks |
+| PATCH | `/tasks/{id}/` | Change a task's fields |
+| DELETE | `/tasks/{id}/` | Delete a task's line |
+| POST | `/tasks/{id}/toggle/` | Toggle a task, as clicking its checkbox does |
+| GET | `/vault/{path}/tasks/` | List the tasks in one note |
+| GET | `/active/tasks/` | List the tasks in the active note |
+
+The full request and response schemas are in the host's OpenAPI spec (`/openapi.yaml`), under
+the **Tasks** tag.
+
+### List tasks
+
+```sh
+curl -k -H "$AUTH" "$API/tasks/?status=todo&dueBefore=2026-12-31&sort=due,-priority&limit=20"
+```
+
+All filters combine with AND. A comma-separated filter matches any of its values, except
+`hasDate`, which needs every date it lists.
+
+| Parameter | Meaning |
+|---|---|
+| `status` | Status types (`todo`, `in_progress`, `done`, `cancelled`), names or symbols, comma-separated |
+| `path` | Vault path prefix, e.g. `Work/` |
+| `tag` | Tags, with or without `#`, comma-separated |
+| `text` | Case-insensitive text in the description |
+| `priority` | `highest`, `high`, `medium`, `none`, `low`, `lowest`, comma-separated |
+| `dueBefore`, `dueAfter`, `dueOn` | Due date range, `YYYY-MM-DD`; before and after are exclusive |
+| `scheduledBefore`, `scheduledAfter`, `scheduledOn` | Scheduled date range |
+| `startBefore`, `startAfter`, `startOn` | Start date range |
+| `overdue` | `true`: only open tasks due before today |
+| `hasDate` | Dates every task must have: `due`, `scheduled`, `start`, comma-separated |
+| `respectGlobalQuery` | Apply the path exclusions of the Tasks global query (default `true`) |
+| `sort` | `due`, `scheduled`, `start`, `priority`, `path`; prefix `-` for descending |
+| `limit`, `offset` | Paging; `limit` is 1–1000 (default 100) |
+
+The response is `{ total, offset, limit, tasks, ignoredGlobalQuery }`. A task looks like this:
+
+```json
+{
+  "id": "UHJvamVjdHMvSG9tZS5tZA:12:9f3a61c0",
+  "path": "Projects/Home.md",
+  "line": 12,
+  "status": { "symbol": " ", "name": "Todo", "type": "TODO" },
+  "description": "Buy milk #errand",
+  "tags": ["#errand"],
+  "priority": "high",
+  "dates": { "due": "2026-12-06", "scheduled": null, "start": null,
+             "created": null, "done": null, "cancelled": null },
+  "recurrence": "every week",
+  "onCompletion": null,
+  "taskId": "milk1",
+  "dependsOn": [],
+  "blockLink": null,
+  "heading": "Shopping",
+  "raw": "- [ ] Buy milk #errand 🆔 milk1 ⏫ 🔁 every week 📅 2026-12-06"
+}
+```
+
+### Get, statuses and note tasks
+
+```sh
+curl -k -H "$AUTH" "$API/tasks/UHJvamVjdHMvSG9tZS5tZA:12:9f3a61c0/"
+curl -k -H "$AUTH" "$API/tasks/milk1/"
+curl -k -H "$AUTH" "$API/tasks/statuses/"
+curl -k -H "$AUTH" "$API/vault/Projects/Home.md/tasks/"
+curl -k -H "$AUTH" "$API/active/tasks/"
+```
+
+### Create
+
+Give the note as `path` or as `dailyNote` (a date). A daily note must already exist; its path
+comes from the Daily Notes core plugin settings. Without `heading`, the task goes under the
+daily note heading in a daily note, else at the end of the note.
+
+```sh
+curl -k -H "$AUTH" -H "Content-Type: application/json" -X POST "$API/tasks/" \
+  -d '{"dailyNote": "2026-12-06", "description": "Buy milk", "tags": ["errand"],
+       "priority": "high", "dates": {"due": "2026-12-10"}}'
+```
+
+The fields you can set are `description`, `status`, `priority`, `recurrence`, `onCompletion`,
+`taskId`, `dependsOn` and `dates` (`due`, `scheduled`, `start`, `created`, `done`,
+`cancelled`). On create you can also give `path`, `dailyNote`, `heading` and `tags`. Write
+responses are `{ written, tasks }`. `written` lists the lines written, with their new ids, and
+`tasks` lists them as Tasks indexed them, if it did so within 2 seconds.
+
+### Update
+
+Send only the fields to change. `null` removes a field, such as a date or the recurrence.
+
+```sh
+curl -k -H "$AUTH" -H "Content-Type: application/json" -X PATCH "$API/tasks/milk1/" \
+  -d '{"priority": "none", "dates": {"due": null, "scheduled": "2026-12-08"}}'
+```
+
+A status change to done goes through the Tasks toggle, so a recurring task also gets its next
+occurrence.
+
+### Toggle and delete
+
+```sh
+curl -k -H "$AUTH" -X POST "$API/tasks/milk1/toggle/"
+curl -k -H "$AUTH" -X DELETE "$API/tasks/milk1/"
+curl -k -H "$AUTH" -X DELETE "$API/tasks/milk1/?cascade=true"
+```
+
+Deleting a task that has nested lines answers `409` unless `cascade=true`. With `cascade=true`,
+the nested lines are deleted too.
+
+### State
+
+An authenticated `GET /` on the host includes this plugin's state under
+`state["local-rest-api-tasks"]`:
+
+```json
+{ "version": "0.1.0", "tasksPlugin": "warm", "taskCount": 214 }
+```
+
+`tasksPlugin` is `unavailable` (Tasks is not enabled), `cold` (still indexing, so task routes
+answer `503`) or `warm`. `taskCount` is null unless the cache is `warm`.
+
+## MCP tools
+
+The tools appear on the host's MCP endpoint, `https://127.0.0.1:27124/mcp/`. Their arguments
+match the REST routes, except that list filters take arrays rather than comma-separated
+strings.
+
+| Tool | Does | Hints |
+|---|---|---|
+| `task_list` | List tasks with filters, sorting and paging | read-only |
+| `task_get` | Get a task with its parent and child tasks | read-only |
+| `task_status_list` | List the configured statuses | read-only |
+| `task_create` | Create a task | write |
+| `task_update` | Change a task's fields | write |
+| `task_toggle` | Toggle a task | write |
+| `task_delete` | Delete a task's line, with `cascade` for nested lines | destructive |
+
+A failed call returns an `isError` result whose text says what went wrong.
+
+## Errors
+
+Errors use the host's format: `{ "message": "…", "errorCode": 40930 }`. The HTTP status is the
+error code divided by 100.
+
+| Code | Meaning |
+|---|---|
+| 40030 | A query parameter is unknown or invalid |
+| 40031 | The id is neither a task id nor a Tasks 🆔 value |
+| 40032 | The request body is invalid |
+| 40033 | Unknown status symbol |
+| 40034 | The note has no such heading |
+| 40430 | The note or daily note does not exist |
+| 40431 | No such task |
+| 40930 | The task's line changed since its id was issued |
+| 40931 | Several tasks share this 🆔 value |
+| 40932 | Toggling cannot reach the requested status |
+| 40933 | The task has nested lines; delete with `cascade=true` |
+| 50330 | The Tasks plugin is not enabled |
+| 50331 | Tasks is still indexing the vault; retry after `Retry-After` seconds |
+
+## Development
+
+Needs Node 22 or later.
+
+```sh
+npm install
+npm test              # jest
+npm run build         # typecheck and bundle main.js
+npm run format:check  # Prettier
+```
+
+To copy the build into a development vault, set `OBSIDIAN_VAULT`, or write the vault folder into
+`.local/vault-path`, then run:
+
+```sh
+npm run deploy
+```
+
+To release, run `npm version <patch|minor|major>`, which updates `manifest.json` and
+`versions.json`, then `git push --follow-tags`. The release workflow tests and builds the tagged
+commit, then drafts a GitHub release with `main.js` and `manifest.json`.
+
+## License
+
+MIT
