@@ -434,9 +434,10 @@ of the host. Nothing in the shipped code, scripts or docs may depend on this vau
   published package documents extension API 3. Task 9 raised it to 5.4.0 for API 4.
 - `manifest.json`/`package.json` keep the author `HighPriest` until the user chooses otherwise;
   no `repository` field until the GitHub repository exists. `minAppVersion` stays `1.13.1`.
-- `npm version` drives `scripts/version-bump.mjs`; `.npmrc` drops the `v` tag prefix, as Obsidian
-  release tags must equal the manifest version. The workflow refuses a tag that does not match
-  and creates a draft release. Its assets are `<id>-<version>.zip`, holding the `<id>/` folder
+- `npm version` drives `scripts/version-bump.mjs`. Release tags are `v/<version>` (the user's
+  scheme since 1.1.0; `.npmrc` sets npm's tag prefix to `v/`). The workflow runs on `v/*` tags,
+  refuses one that does not name the manifest version, and creates a draft release titled with
+  the version. Its assets are `<id>-<version>.zip`, holding the `<id>/` folder
   (main.js, manifest.json, styles.css if one exists) to extract into `.obsidian/plugins/`, plus
   main.js and manifest.json on their own for BRAT and manual installs (added after Task 10, at
   the user's request).

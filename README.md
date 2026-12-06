@@ -366,7 +366,7 @@ npm run deploy
 ```
 
 To release, run `npm version <patch|minor|major>`, which updates `manifest.json` and
-`versions.json`, then `git push --follow-tags`. The release workflow tests and builds the tagged
+`versions.json` and tags the commit `v/<version>`, then `git push --follow-tags`. The release workflow tests and builds the tagged
 commit, then drafts a GitHub release with the plugin folder zipped
 (`local-rest-api-tasks-<version>.zip`), `main.js` and `manifest.json`. Publish the draft on
 GitHub when you are ready.
