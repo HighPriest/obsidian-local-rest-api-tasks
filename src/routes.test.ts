@@ -49,9 +49,21 @@ describe("GET /tasks/", () => {
 			total: 2,
 			offset: 0,
 			limit: 100,
+			nextOffset: null,
+			truncated: false,
 			ignoredGlobalQuery: [],
 		});
 		expect(response.body.tasks.map((task: { line: number }) => task.line)).toEqual([1, 3]);
+	});
+
+	test("returns only the fields asked for, with the id", async () => {
+		const { host } = setUp([taskAt("Inbox.md", 0)]);
+
+		const response = await get(host, `${TASKS_PATH}?fields=line,description`);
+
+		expect(response.body.tasks).toEqual([
+			{ id: expect.any(String), line: 1, description: "Buy milk" },
+		]);
 	});
 
 	test("applies the Tasks global query unless asked not to", async () => {
@@ -139,7 +151,7 @@ describe("GET /tasks/{id}/", () => {
 		const response = await get(host, taskPath(encodeTaskId("Inbox.md", 2, "  - [ ] Child")));
 
 		expect(response.status).toBe(200);
-		expect(response.body).toMatchObject({ line: 2, raw: "  - [ ] Child" });
+		expect(response.body).toMatchObject({ line: 2, raw: "  - [ ] Child", truncated: false });
 		expect(response.body.parentTask).toMatchObject({ line: 1, raw: "- [ ] Parent" });
 		expect(response.body.childTasks).toEqual([expect.objectContaining({ line: 3 })]);
 	});
@@ -223,5 +235,23 @@ describe("GET /vault/{path}/tasks/", () => {
 		expect(response.status).toBe(200);
 		expect(response.body.path).toBe("Work/Q4 Plan.md");
 		expect(response.body.tasks.map((task: { line: number }) => task.line)).toEqual([3, 10]);
+	});
+
+	test("returns only the fields asked for, with the id", async () => {
+		const { host } = setUp([taskAt("Inbox.md", 0)]);
+
+		const response = await get(host, "/vault/Inbox.md/tasks/?fields=raw");
+
+		expect(response.status).toBe(200);
+		expect(response.body.tasks).toEqual([{ id: expect.any(String), raw: "- [ ] Buy milk" }]);
+	});
+
+	test("answers 400 for an unknown field", async () => {
+		const { host } = setUp([taskAt("Inbox.md", 0)]);
+
+		const response = await get(host, "/vault/Inbox.md/tasks/?fields=colour");
+
+		expect(response.status).toBe(400);
+		expect(response.body.errorCode).toBe(40030);
 	});
 });

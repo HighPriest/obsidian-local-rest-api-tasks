@@ -1,5 +1,5 @@
 import { TaskApiError } from "../taskApiError";
-import { parseTaskQuery } from "./parseTaskQuery";
+import { parseNoteTasksFields, parseTaskQuery } from "./parseTaskQuery";
 
 describe("parseTaskQuery", () => {
 	test("applies defaults to an empty query", () => {
@@ -11,6 +11,7 @@ describe("parseTaskQuery", () => {
 			requiredDates: [],
 			respectGlobalQuery: true,
 			sort: [],
+			fields: [],
 			limit: 100,
 			offset: 0,
 		});
@@ -30,6 +31,7 @@ describe("parseTaskQuery", () => {
 			hasDate: "due,start",
 			respectGlobalQuery: "false",
 			sort: "-priority,due",
+			fields: "description,status",
 			limit: "20",
 			offset: "40",
 		});
@@ -51,6 +53,7 @@ describe("parseTaskQuery", () => {
 				{ field: "priority", descending: true },
 				{ field: "due", descending: false },
 			],
+			fields: ["description", "status"],
 			limit: 20,
 			offset: 40,
 		});
@@ -66,6 +69,7 @@ describe("parseTaskQuery", () => {
 		["an unknown priority", { priority: "urgent" }],
 		["an unknown sort field", { sort: "colour" }],
 		["an unknown date field", { hasDate: "done" }],
+		["an unknown task field", { fields: "description,colour" }],
 		["a limit over 1000", { limit: "1001" }],
 		["a negative offset", { offset: "-1" }],
 		["a non-boolean flag", { overdue: "yes" }],
@@ -73,5 +77,21 @@ describe("parseTaskQuery", () => {
 	])("rejects %s with a 400 invalid_query error", (_description, params) => {
 		expect(() => parseTaskQuery(params)).toThrow(expect.objectContaining({ errorCode: 40030 }));
 		expect(() => parseTaskQuery(params)).toThrow(TaskApiError);
+	});
+});
+
+describe("parseNoteTasksFields", () => {
+	test("returns no fields, meaning all of them, when none are asked for", () => {
+		expect(parseNoteTasksFields({})).toEqual([]);
+	});
+
+	test("parses the fields to return", () => {
+		expect(parseNoteTasksFields({ fields: "line,raw" })).toEqual(["line", "raw"]);
+	});
+
+	test("rejects an unknown field with a 400 invalid_query error", () => {
+		expect(() => parseNoteTasksFields({ fields: "colour" })).toThrow(
+			expect.objectContaining({ errorCode: 40030 }),
+		);
 	});
 });

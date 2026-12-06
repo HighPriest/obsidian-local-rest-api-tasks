@@ -8,3 +8,11 @@
 - [x] Task 8: Refactor into a generic, publishable Local REST API extension that follows the host's conventions
 - [x] Task 9: OpenAPI description, addState and README
 - [x] Task 10: Verify in the running Obsidian vault
+- [x] Task 11: Keep MCP results small: compact JSON, paging hints, a size budget and field selection
+- [ ] Task 12: Exclusion, open/closed, heading and recurrence filters
+- [ ] Task 13: Every date field in filters and sorting, `happens`, and relative dates
+- [ ] Task 14: Dependencies and urgency (blocked/blocking filters, urgency sort, detail links)
+- [ ] Task 15: Task summary with counts and grouping
+- [ ] Task 16: Move a task to another note or heading
+- [ ] Task 17: Batch operations
+- [ ] Task 18: Verify the new features in the running Obsidian vault

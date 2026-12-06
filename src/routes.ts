@@ -32,7 +32,11 @@ export function registerRoutes(api: LocalRestApiPublicApi, context: ExtensionCon
 	api.addVaultSubresource(NOTE_TASKS_SUBRESOURCE).get(
 		"/",
 		respondWith((request) =>
-			listNoteTasks(context, (request as VaultSubresourceRequest).vaultFile.path),
+			listNoteTasks(
+				context,
+				(request as VaultSubresourceRequest).vaultFile.path,
+				request.query,
+			),
 		),
 	);
 }

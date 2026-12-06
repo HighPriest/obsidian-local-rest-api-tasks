@@ -7,7 +7,7 @@ import {
 	TASKS_PATH,
 	TOGGLE_TASK_PATH,
 } from "../routes";
-import { TASK_PRIORITIES } from "../taskDto";
+import { TASK_FIELDS, TASK_PRIORITIES } from "../taskDto";
 import { FILTER_DATE_FIELDS } from "../taskQuery";
 import { schemaRef, TASK_ID_PARAMETER, TASKS_UNAVAILABLE_RESPONSE } from "./components";
 
@@ -52,6 +52,12 @@ function dateParameters(field: string, verb: string): OpenApiObject[] {
 
 const BOOLEAN_FLAG = { type: "string", enum: ["true", "false"] };
 
+const fieldsParameter = commaListParameter(
+	"fields",
+	"Task fields to return; `id` is always returned. Without it, every field is.",
+	[...TASK_FIELDS],
+);
+
 const listParameters: OpenApiObject[] = [
 	commaListParameter(
 		"status",
@@ -74,7 +80,8 @@ const listParameters: OpenApiObject[] = [
 		"sort",
 		'Sort keys: due, scheduled, start, priority, path; prefix "-" for descending.',
 	),
-	queryParameter("limit", "Page size.", {
+	fieldsParameter,
+	queryParameter("limit", "Page size. Follow `nextOffset` for the next page.", {
 		type: "integer",
 		minimum: 1,
 		maximum: 1000,
@@ -96,6 +103,7 @@ function staleOr(extra = ""): OpenApiObject {
 const noteTasksOperation: OpenApiObject = {
 	tags: [TASKS_TAG],
 	summary: "List the tasks in one note.",
+	parameters: [fieldsParameter],
 	responses: {
 		"200": success("The note's tasks, in line order.", "NoteTasks"),
 		"503": tasksUnavailable,

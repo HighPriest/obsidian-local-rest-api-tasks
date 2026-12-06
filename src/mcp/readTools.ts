@@ -3,13 +3,16 @@ import { z } from "zod";
 
 import type { ExtensionContext } from "../context";
 import { getTask, listStatuses, listTasks } from "../readTasks";
-import { TASK_PRIORITIES } from "../taskDto";
+import { TASK_FIELDS, TASK_PRIORITIES } from "../taskDto";
 import { FILTER_DATE_FIELDS } from "../taskQuery";
+import { fitDetailToBudget, fitSelectionToBudget } from "./fitToBudget";
 import { runTool, TASK_ID_DESCRIPTION, taskIdArgument, toQueryParams } from "./toolParts";
 
 export const LIST_TASKS_TOOL = "task_list";
 export const GET_TASK_TOOL = "task_get";
 export const LIST_STATUSES_TOOL = "task_status_list";
+
+const DEFAULT_PAGE_SIZE = 25;
 
 const READ_ONLY = {
 	readOnlyHint: true,
@@ -51,7 +54,18 @@ const listTasksInputSchema = {
 		.array(z.string())
 		.optional()
 		.describe('Sort keys: due, scheduled, start, priority, path; prefix "-" for descending.'),
-	limit: z.number().int().optional().describe("Page size, 1-1000 (default 100)."),
+	fields: z
+		.array(z.enum(TASK_FIELDS))
+		.optional()
+		.describe(
+			'Task fields to return, e.g. ["description", "status", "dates"]; id is always ' +
+				"returned. Without it, every field is.",
+		),
+	limit: z
+		.number()
+		.int()
+		.optional()
+		.describe(`Page size, 1-1000 (default ${DEFAULT_PAGE_SIZE}).`),
 	offset: z.number().int().optional().describe("Tasks to skip (default 0)."),
 };
 
@@ -61,19 +75,29 @@ export function registerReadTools(api: LocalRestApiPublicApi, context: Extension
 		title: "List tasks",
 		description:
 			"List Obsidian Tasks across the vault with filters, sorting and paging. " +
+			"For the next page, call again with offset set to nextOffset (null on the last " +
+			"page) rather than raising limit; truncated: true means the page was cut to fit " +
+			"one result. Ask for fewer fields to get more tasks per page. " +
 			`Lines are 1-based. ${TASK_ID_DESCRIPTION}`,
 		inputSchema: listTasksInputSchema,
 		annotations: READ_ONLY,
-		callback: (args) => runTool(() => listTasks(context, toQueryParams(args))),
+		callback: (args) =>
+			runTool(async () => {
+				const params = toQueryParams({ ...args, limit: args.limit ?? DEFAULT_PAGE_SIZE });
+				return fitSelectionToBudget(await listTasks(context, params));
+			}),
 	});
 
 	api.addMcpTool({
 		name: GET_TASK_TOOL,
 		title: "Get task",
-		description: `Get one task with its parent and child tasks. ${TASK_ID_DESCRIPTION}`,
+		description:
+			"Get one task with its parent and child tasks; truncated: true means child tasks " +
+			`were cut to fit one result. ${TASK_ID_DESCRIPTION}`,
 		inputSchema: { id: taskIdArgument },
 		annotations: READ_ONLY,
-		callback: (args) => runTool(() => getTask(context, taskIdArgument.parse(args.id))),
+		callback: (args) =>
+			runTool(() => fitDetailToBudget(getTask(context, taskIdArgument.parse(args.id)))),
 	});
 
 	api.addMcpTool({

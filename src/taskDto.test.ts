@@ -1,4 +1,4 @@
-import { toTaskDto } from "./taskDto";
+import { TASK_FIELDS, toTaskDto } from "./taskDto";
 import { encodeTaskId } from "./taskId";
 import { fakeDate, makeTask } from "./testing/fakeTasksPlugin";
 
@@ -93,5 +93,11 @@ describe("toTaskDto", () => {
 		["5", "lowest"],
 	])("names Tasks priority %s %s", (tasksPriority, priority) => {
 		expect(toTaskDto(makeTask({ priority: tasksPriority })).priority).toBe(priority);
+	});
+});
+
+describe("TASK_FIELDS", () => {
+	test("names every field of the task JSON", () => {
+		expect([...TASK_FIELDS].sort()).toEqual(Object.keys(toTaskDto(makeTask())).sort());
 	});
 });

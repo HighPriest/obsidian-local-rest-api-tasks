@@ -32,7 +32,7 @@ const taskDates = objectOf({
 	cancelled: { ...NULLABLE_DATE, description: "❌ cancelled date." },
 });
 
-const task = objectOf({
+const taskProperties: Record<string, OpenApiObject> = {
 	id: { type: "string", description: "The task id other task routes take." },
 	path: { type: "string", description: "Vault path of the note." },
 	line: { type: "integer", minimum: 1, description: "1-based line number in the note." },
@@ -55,7 +55,14 @@ const task = objectOf({
 	blockLink: { type: ["string", "null"], description: 'Block link, e.g. "^abc".' },
 	heading: { type: ["string", "null"], description: "The nearest heading above the task." },
 	raw: { type: "string", description: "The task line as written in the note." },
-});
+};
+
+const task = objectOf(taskProperties);
+
+const listedTask: OpenApiObject = {
+	...objectOf(taskProperties, ["id"]),
+	description: "A task with every field, or with `id` and the fields `fields` names.",
+};
 
 const writableFields: Record<string, OpenApiObject> = {
 	description: {
@@ -146,12 +153,17 @@ const schemas: Record<string, OpenApiObject> = {
 	}),
 	TaskDates: taskDates,
 	Task: task,
+	ListedTask: listedTask,
 	TaskDetail: {
 		allOf: [
 			schemaRef("Task"),
 			objectOf({
 				parentTask: nullable(schemaRef("Task")),
 				childTasks: { type: "array", items: schemaRef("Task") },
+				truncated: {
+					type: "boolean",
+					description: "Always false here; MCP's task_get may cut child tasks.",
+				},
 			}),
 		],
 	},
@@ -159,7 +171,15 @@ const schemas: Record<string, OpenApiObject> = {
 		total: { type: "integer", description: "Tasks matching the filters, before paging." },
 		offset: { type: "integer" },
 		limit: { type: "integer" },
-		tasks: { type: "array", items: schemaRef("Task") },
+		nextOffset: {
+			type: ["integer", "null"],
+			description: "The offset of the next page; null on the last page.",
+		},
+		truncated: {
+			type: "boolean",
+			description: "Always false here; MCP's task_list may cut a page to fit one result.",
+		},
+		tasks: { type: "array", items: schemaRef("ListedTask") },
 		ignoredGlobalQuery: {
 			type: "array",
 			items: { type: "string" },
@@ -168,7 +188,7 @@ const schemas: Record<string, OpenApiObject> = {
 	}),
 	NoteTasks: objectOf({
 		path: { type: "string" },
-		tasks: { type: "array", items: schemaRef("Task"), description: "In line order." },
+		tasks: { type: "array", items: schemaRef("ListedTask"), description: "In line order." },
 	}),
 	TaskStatusList: objectOf({
 		statuses: {

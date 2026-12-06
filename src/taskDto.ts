@@ -38,6 +38,26 @@ export interface TaskDto {
 	raw: string;
 }
 
+export const TASK_FIELDS = [
+	"id",
+	"path",
+	"line",
+	"status",
+	"description",
+	"tags",
+	"priority",
+	"dates",
+	"recurrence",
+	"onCompletion",
+	"taskId",
+	"dependsOn",
+	"blockLink",
+	"heading",
+	"raw",
+] as const satisfies readonly (keyof TaskDto)[];
+
+export type TaskField = (typeof TASK_FIELDS)[number];
+
 const PRIORITY_BY_TASKS_CODE: Record<string, TaskPriority> = {
 	"0": "highest",
 	"1": "high",

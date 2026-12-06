@@ -100,9 +100,12 @@ All filters combine with AND. A comma-separated filter matches any of its values
 | `hasDate` | Dates every task must have: `due`, `scheduled`, `start`, comma-separated |
 | `respectGlobalQuery` | Apply the path exclusions of the Tasks global query (default `true`) |
 | `sort` | `due`, `scheduled`, `start`, `priority`, `path`; prefix `-` for descending |
+| `fields` | Task fields to return, comma-separated, e.g. `description,status,dates`; `id` is always returned |
 | `limit`, `offset` | Paging; `limit` is 1–1000 (default 100) |
 
-The response is `{ total, offset, limit, tasks, ignoredGlobalQuery }`. A task looks like this:
+The response is `{ total, offset, limit, nextOffset, truncated, tasks, ignoredGlobalQuery }`.
+`nextOffset` is the `offset` of the next page, or `null` on the last page. `truncated` is always
+`false` over REST (see [MCP tools](#mcp-tools)). A task looks like this:
 
 ```json
 {
@@ -132,8 +135,10 @@ curl -k -H "$AUTH" "$API/tasks/UHJvamVjdHMvSG9tZS5tZA:12:9f3a61c0/"
 curl -k -H "$AUTH" "$API/tasks/milk1/"
 curl -k -H "$AUTH" "$API/tasks/statuses/"
 curl -k -H "$AUTH" "$API/vault/Projects/Home.md/tasks/"
-curl -k -H "$AUTH" "$API/active/tasks/"
+curl -k -H "$AUTH" "$API/active/tasks/?fields=line,description"
 ```
+
+The note routes take `fields` as the list does.
 
 ### Create
 
@@ -204,6 +209,14 @@ strings.
 | `task_update` | Change a task's fields | write |
 | `task_toggle` | Toggle a task | write |
 | `task_delete` | Delete a task's line, with `cascade` for nested lines | destructive |
+
+Results are compact JSON, kept small enough for MCP clients:
+
+- `task_list` returns 25 tasks unless given a `limit`. Page with `offset: nextOffset` until
+  `nextOffset` is `null`, and pass `fields` to get less per task.
+- A result stays under 40,000 characters (about 10k tokens). A `task_list` page that would be
+  longer returns the whole tasks that fit, with `truncated: true` and `nextOffset` at the first
+  task left out. `task_get` drops child tasks from the end instead, and also sets `truncated`.
 
 A failed call returns an `isError` result whose text says what went wrong.
 

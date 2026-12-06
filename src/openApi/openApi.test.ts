@@ -4,7 +4,7 @@ import type { OpenApiDescription } from "obsidian-local-rest-api";
 import { NOTE_TASKS_SUBRESOURCE, registerRoutes } from "../routes";
 import { TaskErrorCode } from "../taskApiError";
 import { createTaskInputSchema, updateTaskInputSchema } from "../taskInput";
-import { taskQueryParamsSchema } from "../taskQuery/parseTaskQuery";
+import { noteTasksParamsSchema, taskQueryParamsSchema } from "../taskQuery/parseTaskQuery";
 import { FakeHost } from "../testing/fakeHost";
 import { makeContext } from "../testing/testContext";
 import { registerOpenApi, TASKS_OPENAPI } from "./index";
@@ -69,6 +69,16 @@ describe("TASKS_OPENAPI", () => {
 		const names = listParameters.map((parameter) => parameter.name).sort();
 
 		expect(names).toEqual(Object.keys(taskQueryParamsSchema.shape).sort());
+	});
+
+	test.each([
+		`/vault/{filename}/${NOTE_TASKS_SUBRESOURCE}/`,
+		`/active/${NOTE_TASKS_SUBRESOURCE}/`,
+	])("lists every query parameter %s accepts", (path) => {
+		const parameters = (TASKS_OPENAPI.paths?.[path]?.get as Json).parameters as Json[];
+		const names = parameters.map((parameter) => parameter.name).sort();
+
+		expect(names).toEqual(Object.keys(noteTasksParamsSchema.shape).sort());
 	});
 
 	test("names every error code the extension can answer with", () => {

@@ -75,7 +75,8 @@ src/
   taskDto.ts         maps an internal Task to the stable JSON shape
   taskId.ts          encodes and decodes task ids
   taskApiError.ts    error carrying HTTP status, error code and optional Retry-After
-  taskQuery/         list query: parseTaskQuery, matchTask, compareTasks, globalQuery, selectTasks
+  taskQuery/         list query: parseTaskQuery, matchTask, compareTasks, globalQuery, selectTasks,
+                     pickTaskFields
   inputValidation.ts shared zod pieces (isoDate, booleanFlag) and parseOrThrow → 400
   taskInput.ts       create/update/delete input schemas, shared by REST and MCP
   resolveTask.ts     readiness checks and task/note/status lookups shared by reads and writes
@@ -87,7 +88,7 @@ src/
   waitForCachedTasks.ts  waits (≤ 2 s) for the Tasks cache to index lines just written
   writeTasks/        createTask, updateTask, toggleTask, deleteTask, used by routes and MCP
   routes.ts          REST
-  mcp/               MCP tools: readTools, writeTools, toolParts, index (registerMcp)
+  mcp/               MCP tools: readTools, writeTools, toolParts, fitToBudget, index (registerMcp)
   openApi/           OpenAPI description: components, paths, index (registerOpenApi)
   extensionState.ts  the state published in GET / through addState
 scripts/
@@ -168,6 +169,26 @@ Dates are `YYYY-MM-DD` or `null`.
 - A streamable "tasks changed" event.
 - Until Task 8: adding the Tasks global filter to new tasks (none by default), and setting `➕`
   on create from Tasks' `setCreatedDate` (off by default); clients send `dates.created`.
+- Still out of scope after Task 10: the Tasks query DSL (Tasks' `apiV1` exposes no query, only
+  the line modals and the toggle), and change events.
+
+### Shared rules for Tasks 11–17
+
+Every feature lands in REST, MCP, OpenAPI and README together:
+
+- One service function in the existing modules (`taskQuery/`, `readTasks.ts`, `writeTasks/`)
+  serves both the route and the tool. Nothing is duplicated between them.
+- A new list parameter is added to `taskQueryParamsSchema`, to `listTasksInputSchema` in
+  `mcp/readTools.ts` (arrays rather than comma-separated strings), to the OpenAPI list
+  parameters (the existing test checks the keys match) and to the README parameter table.
+- A new route gets an OpenAPI path, a README row with a curl example, and its MCP tool in the
+  README tool table. New error codes join `TaskErrorCode`, the OpenAPI responses and the README
+  error table.
+- Changes stay additive: no existing parameter, field or error code changes meaning, so 1.0.0
+  clients keep working. New task JSON fields are added to the Task JSON shape above.
+- Anything read from the Tasks plugin goes through `tasksSource.ts`, feature-detected, and an
+  absent member gives `null` rather than an error.
+
 
 ## Task 1: Scaffold the extension plugin from the sample (lifecycle, build, deploy script)
 
@@ -467,3 +488,152 @@ Found and decided while checking:
   rule updated).
 - The host's JSON Schema conversion reuses schemas through `$ref` (`#/properties/...`); valid,
   left as it is.
+
+## Task 11: Keep MCP results small: compact JSON, paging hints, a size budget and field selection
+
+A `task_list` call with default arguments returned about 4000 lines, which the MCP client
+rejected as too long. The cause: 100 tasks a page (the default), pretty-printed by `runTool`
+with 2-space indentation, at 30–40 lines a task.
+
+- Compact JSON: `runTool` serializes without indentation, for every MCP tool. REST responses
+  are untouched.
+- A smaller MCP default page: `task_list` defaults to `limit` 25. REST keeps 100, so REST
+  clients see no change. Both keep the 1–1000 range.
+- Paging hints: list responses, REST and MCP, gain `nextOffset`: the offset of the next page,
+  or `null` on the last page. The tool description tells agents to follow it rather than raise
+  `limit`.
+- A size budget for MCP read tools: a result stays under a character budget (a named constant,
+  about 40,000 characters, roughly 10k tokens). When a `task_list` page would exceed it, the
+  tool returns as many whole tasks as fit, in order, and sets `truncated: true`, with
+  `nextOffset` pointing at the first task left out. So no call fails as too long, whatever
+  `limit` says. At least one task is always returned. For `task_get`, the related-task lists
+  are cut from the end and `truncated` is set. `truncated` is `false` when nothing was cut, and
+  always `false` in REST, which has no budget.
+- `fields`: the top-level task fields to return, comma-separated (an array in MCP), on
+  `GET /tasks/`, `GET /vault/{path}/tasks/`, `GET /active/tasks/` and `task_list`. `id` is
+  always included. An unknown field is a 400 (`40030`). Without `fields`, every field is
+  returned, as now. The tool description suggests it (e.g. `["description", "status",
+  "dates"]`). The OpenAPI response schemas note that `fields` can omit properties.
+- Tests: with 300 tasks, a default `task_list` returns 25 tasks and `nextOffset: 25`; with long
+  descriptions, a page is truncated under the budget, and following `nextOffset` visits every
+  task exactly once.
+
+## Task 12: Exclusion, open/closed, heading and recurrence filters
+
+Status filtering exists (`status=`). This task adds what you need to combine with it.
+
+- `open`: `true` keeps tasks whose status type is `TODO` or `IN_PROGRESS`, which covers custom
+  statuses of those types. `false` keeps `DONE`, `CANCELLED` and `NON_TASK`. Reuse the closed
+  set `matchTask.ts` already uses for `overdue`.
+- `excludeStatus`, `excludeTag`, `excludePath`: the negations of `status`, `tag` and `path`, with
+  the same matching rules (type, name or symbol; nested tags; path prefix). A task is dropped if
+  it matches any listed value.
+- `path` accepts a comma-separated list of prefixes; any matches. A single prefix behaves as it
+  does today.
+- `heading`: case-insensitive exact match on the task's `heading`, comma-separated, any matches.
+- `recurring`: `true` keeps tasks with a recurrence, `false` those without.
+- `noDate`: dates a task must not have (`due`, `scheduled`, `start`), the opposite of `hasDate`.
+  Listing the same field in both is a 400 (`40030`).
+- Test first: `parseTaskQuery.test.ts` and `matchTask.test.ts` for each parameter, including the
+  combination with `status`.
+
+## Task 13: Every date field in filters and sorting, `happens`, and relative dates
+
+- Date range filters (`…Before`, `…After`, `…On`) for `created`, `done` and `cancelled`, next to
+  the existing `due`, `scheduled` and `start`. Generate the parameters from one list of fields,
+  not by hand, in zod, MCP and OpenAPI alike.
+- `happensBefore`, `happensAfter`, `happensOn`: as in Tasks, a task matches when any of its
+  `due`, `scheduled` or `start` dates is in the range.
+- `hasDate` and `noDate` accept all six fields.
+- Sort keys `created`, `done`, `cancelled`, `happens` (the earliest of due, scheduled and start),
+  `status` (Tasks' order: in progress, todo, done, cancelled, non-task) and `description`
+  (case-insensitive). Undated tasks stay last, as they do now.
+- Relative dates: every date filter also accepts `today`, `yesterday`, `tomorrow` and `±N` days
+  or weeks (`+3d`, `-1w`), resolved against `context.today()`. So do `dates.*` and `dailyNote` on
+  create and update, so an MCP client can say "due tomorrow" without working out the date. The
+  response always carries the resolved `YYYY-MM-DD`. Anything else is a 400, as now.
+- `parseTaskQuery` takes `today` as an argument; the relative-date parser is a pure module with
+  its own tests.
+
+## Task 14: Dependencies and urgency (blocked/blocking filters, urgency sort, detail links)
+
+- `blocked`: `true` keeps open tasks with a `dependsOn` id that names an open task. `blocking`:
+  `true` keeps open tasks with a `taskId` that an open task depends on. Both use Tasks'
+  definitions (`Task.isBlocked`/`isBlocking`), computed from the DTOs over all tasks, before
+  the global query and other filters, so one excluded task can still block another. `false`
+  inverts each filter.
+- `urgency` joins the task JSON: Tasks' own score (`Task.urgency`), read through `tasksSource.ts`,
+  `null` when the installed Tasks has no such member. It is the only field not computed by this
+  plugin, so tests use the fake Tasks plugin's value.
+- Sort key `urgency`. Write `-urgency` for Tasks' default order, most urgent first.
+- `GET /tasks/{id}/` and `task_get` add `blockedBy` (tasks this one depends on, open or not) and
+  `blocking` (tasks that depend on this one). Entries are task DTOs, without their own detail
+  fields. A `dependsOn` id with no matching task is listed in `missingDependencies`.
+
+## Task 15: Task summary with counts and grouping
+
+- `GET /tasks/summary/` and MCP `task_summary` (read-only) take the list filters, without
+  `sort`, `limit`, `offset` and `fields`, and answer
+  `{ total, open, overdue, dueToday, groups, ignoredGlobalQuery }`.
+- `groupBy`, optional: `status`, `priority`, `path`, `folder` (the note's parent folder), `tag`
+  or `heading`. `groups` is `[{ key, count }]`, sorted by count descending then key. A task with
+  several tags counts once per tag. Tasks without a key (no tag, no heading) are grouped under
+  `key: null`. Without `groupBy`, `groups` is `[]`.
+- `status` groups are keyed by status name, and each group also carries its `type` and
+  `symbol`.
+- It uses the same selection code as `listTasks`, with no second filter path.
+- The route is registered before `/tasks/{id}/`, so `summary` is never read as an id. Add a
+  test for this, as `statuses` has.
+
+## Task 16: Move a task to another note or heading
+
+- `POST /tasks/{id}/move/` and MCP `task_move`, body `{ path | dailyNote, heading? }`, with the
+  same target rules and errors as create: a daily note must exist, and without a heading a task
+  goes under the daily note heading in a daily note, else at the end of the note.
+- The task line and its nested lines move together. They are re-indented so that the task is
+  top-level at the target, with nested lines keeping their relative depth. The text is otherwise
+  byte for byte the same; nothing is re-serialized.
+- A move within one note is one `vault.process` call. Across notes: check the source (write
+  rules 1–2), insert at the target, then remove from the source with the same check. If the
+  removal fails, undo the insert and answer `409`, so a line is never lost or duplicated. If the
+  undo also fails, the error says where both copies are.
+- The response is `{ written, tasks }` with the task's new id, as other writes.
+- Test first in `writer.test.ts` / `noteStructure.test.ts` for the re-indentation, and in a
+  `routes.move.test.ts` for same-note, cross-note, daily-note and conflict cases.
+
+## Task 17: Batch operations
+
+- `POST /tasks/batch/` and MCP `task_batch` (`destructiveHint`: it can delete). The body is
+  `{ operations: [...], stopOnError? }`, at most 100 operations. Each one is
+  `{ op: "create" | "update" | "toggle" | "delete" | "move", … }`, with the arguments of the
+  single route (`id` plus its body or query), validated by the existing schemas in
+  `taskInput.ts`.
+- Operations run in order through the existing `writeTasks/` functions, not one transaction.
+  `stopOnError` defaults to `true`; the operations it skips report `skipped`.
+- An invalid body as a whole is a 400 and nothing runs. Otherwise the answer is 200,
+  `{ results: [{ index, ok: true, written, tasks } | { index, ok: false, error: { message,
+errorCode } } | { index, skipped: true }] }`.
+- An operation on a task whose line an earlier operation shifted (a recurring toggle adds a
+  line, a delete removes one) must still find it. Write rule 2's text search covers this. Test
+  it, including two operations on the same note.
+- Wait for the Tasks cache once, at the end, not after every operation, so a batch of 100 does
+  not take 200 s. Any operation that needs the cache waits for it then.
+
+## Task 18: Verify the new features in the running Obsidian vault
+
+Manual checks, in addition to the standard verification, against a test note (deleted
+afterwards with the user's approval):
+
+- A default `task_list` call on the real vault returns compact JSON, at most 25 tasks, and a
+  `nextOffset`. A call with `limit: 1000` comes back truncated under the budget, not as an
+  error.
+- Each new list parameter through curl, and the same filters through `task_list` on the host's
+  MCP endpoint, including relative dates and `fields`.
+- `urgency` is present and `-urgency` matches the order of a Tasks query block sorted by urgency.
+  `blocked`/`blocking` match Tasks' `is blocked`/`is blocking` on a small dependency chain.
+- `/tasks/summary/` with each `groupBy`. Its counts agree with `GET /tasks/` totals for the same
+  filters.
+- Move within a note, across notes and into a daily note, with a nested child line.
+- A batch that toggles a recurring task, then updates and deletes another task in the same note.
+- `/openapi.yaml` renders the new paths without reference errors. The new MCP tools list their
+  full input schemas.

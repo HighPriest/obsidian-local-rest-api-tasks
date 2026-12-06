@@ -9,7 +9,10 @@ import { type TaskDto, toTaskDto } from "./taskDto";
 import {
 	NO_GLOBAL_QUERY,
 	parseGlobalQuery,
+	parseNoteTasksFields,
 	parseTaskQuery,
+	type PartialTaskDto,
+	pickTaskFields,
 	selectTasks,
 	type TaskSelection,
 } from "./taskQuery";
@@ -18,11 +21,12 @@ import { type ConfiguredStatus, isTasksPluginTask, type TasksPluginTask } from "
 export interface TaskDetailDto extends TaskDto {
 	parentTask: TaskDto | null;
 	childTasks: TaskDto[];
+	truncated: boolean;
 }
 
 export interface NoteTasksDto {
 	path: string;
-	tasks: TaskDto[];
+	tasks: PartialTaskDto[];
 }
 
 export async function listTasks(
@@ -52,13 +56,19 @@ export async function listStatuses(
 	return { statuses: await context.tasksSource.statuses() };
 }
 
-export function listNoteTasks(context: ExtensionContext, path: string): NoteTasksDto {
+export function listNoteTasks(
+	context: ExtensionContext,
+	path: string,
+	params: unknown,
+): NoteTasksDto {
+	const fields = parseNoteTasksFields(params);
 	ensureTasksReady(context.tasksSource);
 	const tasks = context.tasksSource
 		.tasks()
 		.filter((task) => task.taskLocation.path === path)
 		.map(toTaskDto)
-		.sort((first, second) => first.line - second.line);
+		.sort((first, second) => first.line - second.line)
+		.map((task) => pickTaskFields(task, fields));
 	return { path, tasks };
 }
 
@@ -68,5 +78,6 @@ function toTaskDetailDto(task: TasksPluginTask): TaskDetailDto {
 		...toTaskDto(task),
 		parentTask: parentTask ? toTaskDto(parentTask) : null,
 		childTasks: task.children.filter(isTasksPluginTask).map(toTaskDto),
+		truncated: false,
 	};
 }

@@ -18,9 +18,13 @@ export function toQueryParams(args: Record<string, unknown>): Record<string, str
 	return params;
 }
 
+export function toToolText(value: unknown): string {
+	return JSON.stringify(value);
+}
+
 export async function runTool(produce: () => unknown): Promise<McpToolResult> {
 	try {
-		return { content: [{ type: "text", text: JSON.stringify(await produce(), null, 2) }] };
+		return { content: [{ type: "text", text: toToolText(await produce()) }] };
 	} catch (error) {
 		const apiError = asTaskApiError(error);
 		if (!apiError) throw error;

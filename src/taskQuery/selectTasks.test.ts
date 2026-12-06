@@ -32,4 +32,30 @@ describe("selectTasks", () => {
 		expect(selection.tasks.map((task) => task.path)).toEqual(["a.md", "b.md", "c.md"]);
 		expect(selection.ignoredGlobalQuery).toEqual(["not done"]);
 	});
+
+	test("points nextOffset at the next page, and at nothing after the last", () => {
+		const firstPage = selectTasks(
+			tasks,
+			parseTaskQuery({ limit: "3" }),
+			NO_GLOBAL_QUERY,
+			TODAY,
+		);
+		const lastPage = selectTasks(
+			tasks,
+			parseTaskQuery({ limit: "3", offset: "3" }),
+			NO_GLOBAL_QUERY,
+			TODAY,
+		);
+
+		expect(firstPage).toMatchObject({ nextOffset: 3, truncated: false });
+		expect(lastPage).toMatchObject({ nextOffset: null, truncated: false });
+	});
+
+	test("returns only the fields asked for", () => {
+		const query = parseTaskQuery({ fields: "path", limit: "1" });
+
+		const selection = selectTasks(tasks, query, NO_GLOBAL_QUERY, TODAY);
+
+		expect(selection.tasks).toEqual([{ id: expect.any(String), path: "a.md" }]);
+	});
 });

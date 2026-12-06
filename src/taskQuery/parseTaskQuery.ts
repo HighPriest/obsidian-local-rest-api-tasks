@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { booleanFlag, isoDate, parseOrThrow } from "../inputValidation";
 import { TaskErrorCode } from "../taskApiError";
-import { TASK_PRIORITIES, type TaskPriority } from "../taskDto";
+import { TASK_FIELDS, TASK_PRIORITIES, type TaskField, type TaskPriority } from "../taskDto";
 
 export const FILTER_DATE_FIELDS = ["due", "scheduled", "start"] as const;
 export type DateField = (typeof FILTER_DATE_FIELDS)[number];
@@ -36,6 +36,7 @@ export interface TaskQuery {
 	requiredDates: DateField[];
 	respectGlobalQuery: boolean;
 	sort: SortKey[];
+	fields: TaskField[];
 	limit: number;
 	offset: number;
 }
@@ -57,6 +58,8 @@ const sortKey = z
 	.transform((key) => ({ field: key.replace(/^-/, ""), descending: key.startsWith("-") }))
 	.pipe(z.object({ field: z.enum(SORT_FIELDS), descending: z.boolean() }));
 
+const taskFieldList = commaList(z.enum(TASK_FIELDS));
+
 export const taskQueryParamsSchema = z
 	.object({
 		status: commaList(z.string()).optional(),
@@ -77,6 +80,7 @@ export const taskQueryParamsSchema = z
 		hasDate: commaList(z.enum(FILTER_DATE_FIELDS)).optional(),
 		respectGlobalQuery: booleanFlag.default("true"),
 		sort: commaList(sortKey).optional(),
+		fields: taskFieldList.optional(),
 		limit: z.coerce.number().int().min(1).max(MAX_LIMIT).default(DEFAULT_LIMIT),
 		offset: z.coerce.number().int().min(0).default(0),
 	})
@@ -84,8 +88,14 @@ export const taskQueryParamsSchema = z
 
 type TaskQueryParams = z.output<typeof taskQueryParamsSchema>;
 
+export const noteTasksParamsSchema = z.object({ fields: taskFieldList.optional() });
+
 export function parseTaskQuery(params: unknown): TaskQuery {
 	return toTaskQuery(parseOrThrow(taskQueryParamsSchema, params, TaskErrorCode.InvalidQuery));
+}
+
+export function parseNoteTasksFields(params: unknown): TaskField[] {
+	return parseOrThrow(noteTasksParamsSchema, params, TaskErrorCode.InvalidQuery).fields ?? [];
 }
 
 function toTaskQuery(params: TaskQueryParams): TaskQuery {
@@ -100,6 +110,7 @@ function toTaskQuery(params: TaskQueryParams): TaskQuery {
 		requiredDates: params.hasDate ?? [],
 		respectGlobalQuery: params.respectGlobalQuery,
 		sort: params.sort ?? [],
+		fields: params.fields ?? [],
 		limit: params.limit,
 		offset: params.offset,
 	};

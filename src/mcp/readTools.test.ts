@@ -7,6 +7,7 @@ import { fakeDate, FakeTasksPlugin, makeTask } from "../testing/fakeTasksPlugin"
 import { callTool, errorText } from "../testing/mcpTools";
 import { addNote } from "../testing/mockVault";
 import { makeContext } from "../testing/testContext";
+import { RESULT_CHARACTER_BUDGET } from "./fitToBudget";
 import { GET_TASK_TOOL, LIST_STATUSES_TOOL, LIST_TASKS_TOOL, registerReadTools } from "./readTools";
 
 interface TestSetup {
@@ -67,6 +68,53 @@ describe("task_list", () => {
 		expect(body).toMatchObject({ total: 1, limit: 10, tasks: [{ line: 1 }] });
 	});
 
+	test("answers compact JSON", async () => {
+		const { host } = setUp([taskAt(0)]);
+
+		const { result } = await callTool(host, LIST_TASKS_TOOL);
+
+		expect(errorText(result)).not.toContain("\n");
+	});
+
+	test("pages 25 tasks at a time unless given a limit", async () => {
+		const { host } = setUp(Array.from({ length: 300 }, (_, line) => taskAt(line)));
+
+		const defaultPage = await callTool(host, LIST_TASKS_TOOL);
+		const widerPage = await callTool(host, LIST_TASKS_TOOL, { limit: 40 });
+
+		expect(defaultPage.body).toMatchObject({ limit: 25, nextOffset: 25, truncated: false });
+		expect((defaultPage.body as { tasks: unknown[] }).tasks).toHaveLength(25);
+		expect((widerPage.body as { tasks: unknown[] }).tasks).toHaveLength(40);
+	});
+
+	test("cuts a page to the result budget, and nextOffset reaches every task once", async () => {
+		const longDescription = "Long task ".repeat(100);
+		const tasks = Array.from({ length: 300 }, (_, line) =>
+			taskAt(line, { description: longDescription }),
+		);
+		const { host } = setUp(tasks);
+
+		const seenLines: number[] = [];
+		let offset: number | null = 0;
+		while (offset !== null) {
+			const { result, body } = await callTool(host, LIST_TASKS_TOOL, { limit: 1000, offset });
+			const page = body as { nextOffset: number | null; tasks: { line: number }[] };
+			expect(errorText(result).length).toBeLessThanOrEqual(RESULT_CHARACTER_BUDGET);
+			seenLines.push(...page.tasks.map((task) => task.line));
+			offset = page.nextOffset;
+		}
+
+		expect(seenLines).toEqual(Array.from({ length: 300 }, (_, index) => index + 1));
+	});
+
+	test("returns only the fields asked for", async () => {
+		const { host } = setUp([taskAt(0)]);
+
+		const { body } = await callTool(host, LIST_TASKS_TOOL, { fields: ["line"] });
+
+		expect((body as { tasks: unknown[] }).tasks).toEqual([{ id: expect.any(String), line: 1 }]);
+	});
+
 	test("reports invalid arguments as a tool error", async () => {
 		const { host } = setUp();
 
@@ -96,6 +144,22 @@ describe("task_get", () => {
 		});
 
 		expect(body).toMatchObject({ line: 4, parentTask: null, childTasks: [] });
+	});
+
+	test("cuts child tasks to the result budget", async () => {
+		const longDescription = "Long task ".repeat(100);
+		const children = Array.from({ length: 100 }, (_, index) =>
+			taskAt(index + 1, { description: longDescription }),
+		);
+		const parent = taskAt(0, { children });
+		const { host } = setUp([parent, ...children]);
+
+		const { result, body } = await callTool(host, GET_TASK_TOOL, {
+			id: encodeTaskId("Inbox.md", 1, "- [ ] Task on line 1"),
+		});
+
+		expect(errorText(result).length).toBeLessThanOrEqual(RESULT_CHARACTER_BUDGET);
+		expect(body).toMatchObject({ line: 1, truncated: true });
 	});
 
 	test("reports an unknown Tasks id as a tool error", async () => {

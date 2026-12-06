@@ -3,12 +3,15 @@ import { compareTasks } from "./compareTasks";
 import { type GlobalQueryFilter, isExcludedByGlobalQuery } from "./globalQuery";
 import { matchesTaskQuery } from "./matchTask";
 import type { TaskQuery } from "./parseTaskQuery";
+import { type PartialTaskDto, pickTaskFields } from "./pickTaskFields";
 
 export interface TaskSelection {
 	total: number;
 	offset: number;
 	limit: number;
-	tasks: TaskDto[];
+	nextOffset: number | null;
+	truncated: boolean;
+	tasks: PartialTaskDto[];
 	ignoredGlobalQuery: string[];
 }
 
@@ -22,11 +25,15 @@ export function selectTasks(
 		.filter((task) => !isExcludedByGlobalQuery(task, globalQuery))
 		.filter((task) => matchesTaskQuery(task, query, today))
 		.sort(compareTasks(query.sort));
+	const page = matching.slice(query.offset, query.offset + query.limit);
+	const pageEnd = query.offset + page.length;
 	return {
 		total: matching.length,
 		offset: query.offset,
 		limit: query.limit,
-		tasks: matching.slice(query.offset, query.offset + query.limit),
+		nextOffset: pageEnd < matching.length ? pageEnd : null,
+		truncated: false,
+		tasks: page.map((task) => pickTaskFields(task, query.fields)),
 		ignoredGlobalQuery: globalQuery.ignoredLines,
 	};
 }
