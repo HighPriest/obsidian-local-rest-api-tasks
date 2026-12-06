@@ -742,3 +742,24 @@ afterwards with the user's approval):
 - A batch that toggles a recurring task, then updates and deletes another task in the same note.
 - `/openapi.yaml` renders the new paths without reference errors. The new MCP tools list their
   full input schemas.
+
+Results of the MCP checks, run on 2026-12-06 through the host's MCP endpoint against the real
+vault (6623 tasks), following `.local/mcp-live-test.md` (git-ignored):
+
+- Passed: the default page, paging with `nextOffset`, `limit: 1000` truncated to 68 tasks and
+  `fields`; every Task 12 and Task 13 filter, relative dates and the `happens` sort; `blocked`,
+  `blocking` and `-urgency` against Tasks query blocks; the summary with each `groupBy`, its
+  totals agreeing with `task_list`; a status update through the cycle to done; moves within a
+  note, across notes and into a daily note, nested lines included; batch update and delete,
+  `stopOnError` and the whole-batch check.
+- Failed:
+  - `sort=-priority` put the lowest priority first.
+  - MCP tool errors gave only the message, so the expected codes (`40030`, `40032`, `40034`)
+    could not be checked.
+  - A move into the daily note without a heading landed under the last subheading of its
+    `Tasks` heading (`Evening`).
+  - The batch toggle of a recurring task, with a ` ` → `/` → `x` status cycle, reached in
+    progress, not done, so recurrence through a batch was not checked.
+- Left as is: a heading indented by one to three spaces counts as a heading for create and move,
+  but not for the task's `heading`, which comes from Tasks' `precedingHeader`.
+- Still to do: the REST routes and `/tasks/summary/` through curl, and `/openapi.yaml` rendering.
