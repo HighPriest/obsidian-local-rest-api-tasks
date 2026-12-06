@@ -3,6 +3,7 @@ import { callTool, errorText } from "../testing/mcpTools";
 import { readNote } from "../testing/mockVault";
 import { setUpWritableVault } from "../testing/writableVault";
 import {
+	BATCH_TASKS_TOOL,
 	CREATE_TASK_TOOL,
 	DELETE_TASK_TOOL,
 	GET_TASK_TOOL,
@@ -28,6 +29,7 @@ describe("registerMcp", () => {
 			TOGGLE_TASK_TOOL,
 			MOVE_TASK_TOOL,
 			DELETE_TASK_TOOL,
+			BATCH_TASKS_TOOL,
 		]);
 	});
 
@@ -37,6 +39,7 @@ describe("registerMcp", () => {
 		[TOGGLE_TASK_TOOL, false],
 		[MOVE_TASK_TOOL, false],
 		[DELETE_TASK_TOOL, true],
+		[BATCH_TASKS_TOOL, true],
 	])("marks %s as a write tool with destructiveHint %s", (name, destructive) => {
 		const { host } = setUpWritableVault({});
 
@@ -142,6 +145,27 @@ describe("task_move", () => {
 		expect(readNote(app, "Inbox.md")).toBe("");
 		expect(body).toMatchObject({
 			written: [{ id: encodeTaskId("Home.md", 2, "- [ ] Buy milk"), line: 2 }],
+		});
+	});
+});
+
+describe("task_batch", () => {
+	test("runs the operations and answers a result for each", async () => {
+		const { app, host } = setUpWritableVault({ "Inbox.md": "- [ ] a\n" });
+
+		const { body } = await callTool(host, BATCH_TASKS_TOOL, {
+			operations: [
+				{ op: "create", path: "Inbox.md", description: "b" },
+				{ op: "delete", id: encodeTaskId("Inbox.md", 1, "- [ ] a"), cascade: false },
+			],
+		});
+
+		expect(readNote(app, "Inbox.md")).toBe("- [ ] b\n");
+		expect(body).toMatchObject({
+			results: [
+				{ index: 0, ok: true, written: [{ id: encodeTaskId("Inbox.md", 1, "- [ ] b") }] },
+				{ index: 1, ok: true, deleted: [{ line: 1, raw: "- [ ] a" }] },
+			],
 		});
 	});
 });

@@ -11,6 +11,7 @@ export {
 	SUMMARIZE_TASKS_TOOL,
 } from "./readTools";
 export {
+	BATCH_TASKS_TOOL,
 	CREATE_TASK_TOOL,
 	DELETE_TASK_TOOL,
 	MOVE_TASK_TOOL,

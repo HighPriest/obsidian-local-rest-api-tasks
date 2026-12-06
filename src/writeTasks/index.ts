@@ -1,3 +1,4 @@
+export { type BatchResult, runBatch } from "./batchTasks";
 export { createTask } from "./createTask";
 export { type DeletedLine, deleteTask, type TaskDeleteResult } from "./deleteTask";
 export type { TaskWriteResult } from "./noteWrite";

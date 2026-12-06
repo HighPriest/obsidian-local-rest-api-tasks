@@ -1,6 +1,7 @@
 import type { OpenApiObject } from "obsidian-local-rest-api";
 
 import {
+	BATCH_PATH,
 	NOTE_TASKS_SUBRESOURCE,
 	STATUSES_PATH,
 	SUMMARY_PATH,
@@ -209,6 +210,26 @@ export const TASKS_PATHS: Record<string, OpenApiObject> = {
 			responses: {
 				"200": success("The counts.", "TaskSummary"),
 				"400": invalidQuery,
+				"503": tasksUnavailable,
+			},
+		},
+	},
+	[BATCH_PATH]: {
+		post: {
+			tags: [TASKS_TAG],
+			summary: "Run create, update, toggle, move and delete operations in order.",
+			description:
+				"Not a transaction: each operation writes as its single route does. An " +
+				"operation can name a task by an id from before the batch even after an " +
+				"earlier operation shifted its line, but not a line an earlier operation " +
+				"rewrote. The Tasks cache is waited for once, at the end.",
+			requestBody: { required: true, content: jsonContent("TaskBatchInput") },
+			responses: {
+				"200": success("One result per operation.", "TaskBatchResult"),
+				"400": failure(
+					"`40031` or `40032`: an operation, named in the message as " +
+						"`operations[i]`, is invalid; nothing ran.",
+				),
 				"503": tasksUnavailable,
 			},
 		},

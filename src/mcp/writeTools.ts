@@ -1,9 +1,10 @@
 import type { LocalRestApiPublicApi } from "obsidian-local-rest-api";
 import { z } from "zod";
 
+import { batchInputSchema, MAX_BATCH_OPERATIONS } from "../batchInput";
 import type { ExtensionContext } from "../context";
 import { createTaskInputSchema, moveTaskInputSchema, updateTaskInputSchema } from "../taskInput";
-import { createTask, deleteTask, moveTask, toggleTask, updateTask } from "../writeTasks";
+import { createTask, deleteTask, moveTask, runBatch, toggleTask, updateTask } from "../writeTasks";
 import { runTool, TASK_ID_DESCRIPTION, taskIdArgument, toQueryParams } from "./toolParts";
 
 export const CREATE_TASK_TOOL = "task_create";
@@ -11,6 +12,7 @@ export const UPDATE_TASK_TOOL = "task_update";
 export const TOGGLE_TASK_TOOL = "task_toggle";
 export const MOVE_TASK_TOOL = "task_move";
 export const DELETE_TASK_TOOL = "task_delete";
+export const BATCH_TASKS_TOOL = "task_batch";
 
 // MCP clients assume a tool that is not read-only is destructive unless it says otherwise.
 const WRITE = {
@@ -102,5 +104,21 @@ export function registerWriteTools(api: LocalRestApiPublicApi, context: Extensio
 			runTool(() =>
 				deleteTask(context, taskIdArgument.parse(id), toQueryParams({ cascade })),
 			),
+	});
+
+	api.addMcpTool({
+		name: BATCH_TASKS_TOOL,
+		title: "Run task operations in a batch",
+		description:
+			`Run up to ${MAX_BATCH_OPERATIONS} create, update, toggle, move and delete ` +
+			"operations in order, in one call; not a transaction. An operation may name a task " +
+			"by an id from before the batch even if an earlier operation shifted its line, but " +
+			"not a line an earlier operation rewrote. Answers one result per operation: ok " +
+			"with written and tasks (or deleted), ok: false with error, or skipped after a " +
+			"failure while stopOnError is true. An invalid operation fails the whole call " +
+			`and runs none. ${TASK_ID_DESCRIPTION}`,
+		inputSchema: batchInputSchema.shape,
+		annotations: DESTRUCTIVE,
+		callback: (args) => runTool(() => runBatch(context, args)),
 	});
 }

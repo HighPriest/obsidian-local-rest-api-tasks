@@ -22,6 +22,8 @@ import type { ConfiguredStatus } from "../tasksSource";
 import { locateTaskLine, readLine, replaceLines } from "../writer";
 import {
 	finishTaskWrite,
+	type PendingTaskWrite,
+	pendingWrite,
 	processNote,
 	type TaskWriteResult,
 	toggleLine,
@@ -38,6 +40,14 @@ export async function updateTask(
 	key: string,
 	body: unknown,
 ): Promise<TaskWriteResult> {
+	return finishTaskWrite(context, await writeUpdateTask(context, key, body));
+}
+
+export async function writeUpdateTask(
+	context: ExtensionContext,
+	key: string,
+	body: unknown,
+): Promise<PendingTaskWrite> {
 	const taskKey = parseTaskKeyOrThrow(key);
 	const changes = parseUpdateTaskInput(body, context.today());
 	ensureTasksReady(context.tasksSource);
@@ -63,7 +73,7 @@ export async function updateTask(
 			result: writtenLinesAt(location.path, index, newLines),
 		};
 	});
-	return finishTaskWrite(context, location.path, written);
+	return pendingWrite(location.path, written);
 }
 
 function classifyStatusChange(

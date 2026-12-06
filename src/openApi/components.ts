@@ -1,5 +1,6 @@
 import type { OpenApiObject } from "obsidian-local-rest-api";
 
+import { MAX_BATCH_OPERATIONS } from "../batchInput";
 import { DATE_EXPRESSION_FORMS } from "../inputValidation";
 import { TASK_DATE_FIELDS, TASK_PRIORITIES, type TaskDateField } from "../taskDto";
 
@@ -144,20 +145,22 @@ const noteTargetProperties: Record<string, OpenApiObject> = {
 	},
 };
 
+const taskCreateProperties: Record<string, OpenApiObject> = {
+	...noteTargetProperties,
+	tags: {
+		type: "array",
+		items: { type: "string", pattern: "^#?[^\\s#]+$" },
+		description: "Tags to append to the description, with or without #.",
+	},
+	...writableFields,
+};
+
 const taskCreateInput: OpenApiObject = {
 	type: "object",
 	additionalProperties: false,
 	required: ["description"],
 	description: NOTE_TARGET_DESCRIPTION,
-	properties: {
-		...noteTargetProperties,
-		tags: {
-			type: "array",
-			items: { type: "string", pattern: "^#?[^\\s#]+$" },
-			description: "Tags to append to the description, with or without #.",
-		},
-		...writableFields,
-	},
+	properties: taskCreateProperties,
 };
 
 const taskUpdateInput: OpenApiObject = {
@@ -166,6 +169,60 @@ const taskUpdateInput: OpenApiObject = {
 	minProperties: 1,
 	description: "The fields to change; every other field stays as it is.",
 	properties: writableFields,
+};
+
+const taskIdProperty = { id: { type: "string", description: "A task id, or a Tasks 🆔 value." } };
+
+function batchOperation(
+	op: string,
+	properties: Record<string, OpenApiObject>,
+	required: string[],
+): OpenApiObject {
+	return {
+		type: "object",
+		additionalProperties: false,
+		required: ["op", ...required],
+		properties: { op: { const: op }, ...properties },
+	};
+}
+
+const taskBatchInput: OpenApiObject = {
+	type: "object",
+	additionalProperties: false,
+	required: ["operations"],
+	properties: {
+		operations: {
+			type: "array",
+			minItems: 1,
+			maxItems: MAX_BATCH_OPERATIONS,
+			description: "Run in order. Each takes the arguments of its single route.",
+			items: {
+				oneOf: [
+					batchOperation("create", taskCreateProperties, ["description"]),
+					batchOperation("update", { ...taskIdProperty, ...writableFields }, ["id"]),
+					batchOperation("toggle", taskIdProperty, ["id"]),
+					batchOperation("move", { ...taskIdProperty, ...noteTargetProperties }, ["id"]),
+					batchOperation(
+						"delete",
+						{
+							...taskIdProperty,
+							cascade: {
+								type: "boolean",
+								default: false,
+								description: "Also delete the lines nested under the task.",
+							},
+						},
+						["id"],
+					),
+				],
+			},
+		},
+		stopOnError: {
+			type: "boolean",
+			default: true,
+			description: "Skip the operations after the first that fails.",
+		},
+	},
 };
 
 const writtenLine = objectOf({
@@ -294,6 +351,42 @@ const schemas: Record<string, OpenApiObject> = {
 		deleted: {
 			type: "array",
 			items: objectOf({ line: { type: "integer", minimum: 1 }, raw: { type: "string" } }),
+		},
+	}),
+	TaskBatchInput: taskBatchInput,
+	TaskBatchResult: objectOf({
+		results: {
+			type: "array",
+			description: "One per operation, in order.",
+			items: objectOf(
+				{
+					index: { type: "integer", minimum: 0 },
+					ok: { type: "boolean" },
+					written: {
+						type: "array",
+						items: writtenLine,
+						description:
+							"Where the lines are after the whole batch; a line a later operation " +
+							"rewrote keeps the id it was written with.",
+					},
+					tasks: { type: "array", items: schemaRef("Task") },
+					deleted: {
+						type: "array",
+						items: objectOf({
+							line: { type: "integer", minimum: 1 },
+							raw: { type: "string" },
+						}),
+					},
+					error: {
+						...schemaRef("Error"),
+						description:
+							"Why the operation failed; `50030` for a failure outside this " +
+							"extension's errors.",
+					},
+					skipped: { const: true, description: "Not run, after an earlier failure." },
+				},
+				["index"],
+			),
 		},
 	}),
 };

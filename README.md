@@ -73,6 +73,7 @@ export AUTH="Authorization: Bearer <your API key>"
 | DELETE | `/tasks/{id}/` | Delete a task's line |
 | POST | `/tasks/{id}/toggle/` | Toggle a task, as clicking its checkbox does |
 | POST | `/tasks/{id}/move/` | Move a task, with its nested lines, to another note or heading |
+| POST | `/tasks/batch/` | Run up to 100 create, update, toggle, move and delete operations in order |
 | GET | `/vault/{path}/tasks/` | List the tasks in one note |
 | GET | `/active/tasks/` | List the tasks in the active note |
 
@@ -248,6 +249,36 @@ in between, the copy is taken back out and the answer is `409` (`40930`). If the
 too, both stay in the vault and the answer is `409` (`40934`), with a message saying where each
 one is.
 
+### Batch
+
+```sh
+curl -k -H "$AUTH" -H "Content-Type: application/json" -X POST "$API/tasks/batch/" -d '{
+  "operations": [
+    { "op": "create", "path": "Inbox.md", "description": "Call mum" },
+    { "op": "update", "id": "milk1", "priority": "high" },
+    { "op": "toggle", "id": "report1" },
+    { "op": "move", "id": "trip1", "dailyNote": "tomorrow" },
+    { "op": "delete", "id": "old1", "cascade": true }
+  ]
+}'
+```
+
+Each operation takes `op`, the task's `id` (except `create`) and the arguments of its single
+route, with `cascade` as a JSON boolean. Up to 100 operations run in order, each written as its
+single route writes it. A batch is not a transaction.
+
+- If any operation is invalid, the answer is `400`, naming it as `operations[i]`, and nothing
+  runs.
+- Otherwise the answer is `200` with one result per operation: `{ index, ok: true, written,
+  tasks }` (`deleted` for a delete), `{ index, ok: false, error: { message, errorCode } }`, or
+  `{ index, skipped: true }`. After the first failure the rest are skipped, unless
+  `stopOnError` is `false`.
+- An operation can name a task by an id from before the batch, even after an earlier operation
+  shifted its line. It cannot name a line an earlier operation rewrote; make one `update` of it
+  instead.
+- `written` gives each line's id where it is after the whole batch. Tasks indexes the lines
+  once, at the end, so a batch waits at most about 2 seconds.
+
 ### State
 
 An authenticated `GET /` on the host includes this plugin's state under
@@ -277,6 +308,7 @@ strings.
 | `task_toggle` | Toggle a task | write |
 | `task_move` | Move a task, with its nested lines, to another note or heading | write |
 | `task_delete` | Delete a task's line, with `cascade` for nested lines | destructive |
+| `task_batch` | Run up to 100 create, update, toggle, move and delete operations in order | destructive |
 
 Results are compact JSON, kept small enough for MCP clients:
 
@@ -309,6 +341,7 @@ error code divided by 100.
 | 40932 | Toggling cannot reach the requested status |
 | 40933 | The task has nested lines; delete with `cascade=true` |
 | 40934 | A move could not remove the original or take its copy back out; both copies remain |
+| 50030 | A batch operation failed for a reason outside these codes; the message says why |
 | 50330 | The Tasks plugin is not enabled |
 | 50331 | Tasks is still indexing the vault; retry after `Retry-After` seconds |
 

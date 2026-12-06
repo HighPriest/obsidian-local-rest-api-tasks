@@ -8,6 +8,8 @@ import {
 import { locateTaskLine, readLine, replaceLines } from "../writer";
 import {
 	finishTaskWrite,
+	type PendingTaskWrite,
+	pendingWrite,
 	processNote,
 	type TaskWriteResult,
 	toggleLine,
@@ -15,6 +17,13 @@ import {
 } from "./noteWrite";
 
 export async function toggleTask(context: ExtensionContext, key: string): Promise<TaskWriteResult> {
+	return finishTaskWrite(context, await writeToggleTask(context, key));
+}
+
+export async function writeToggleTask(
+	context: ExtensionContext,
+	key: string,
+): Promise<PendingTaskWrite> {
 	const taskKey = parseTaskKeyOrThrow(key);
 	ensureTasksReady(context.tasksSource);
 	const location = resolveTaskLocation(context, taskKey);
@@ -28,5 +37,5 @@ export async function toggleTask(context: ExtensionContext, key: string): Promis
 			result: writtenLinesAt(location.path, index, toggled),
 		};
 	});
-	return finishTaskWrite(context, location.path, written);
+	return pendingWrite(location.path, written);
 }

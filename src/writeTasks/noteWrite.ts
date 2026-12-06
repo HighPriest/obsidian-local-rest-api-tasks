@@ -10,6 +10,13 @@ export interface TaskWriteResult {
 	tasks: TaskDto[];
 }
 
+/** Lines written but not yet indexed by Tasks; `writtenTasks` are those that are tasks. */
+export interface PendingTaskWrite {
+	path: string;
+	written: WrittenLine[];
+	writtenTasks: WrittenLine[];
+}
+
 export interface NoteEdit<Result> {
 	fileText: string;
 	result: Result;
@@ -37,12 +44,13 @@ export function writtenLinesAt(path: string, index: number, rawLines: string[]):
 	});
 }
 
-/** Waits for Tasks to index `writtenTasks`, the written lines that are tasks. */
+export function pendingWrite(path: string, written: WrittenLine[]): PendingTaskWrite {
+	return { path, written, writtenTasks: written };
+}
+
 export async function finishTaskWrite(
 	context: ExtensionContext,
-	path: string,
-	written: WrittenLine[],
-	writtenTasks = written,
+	{ path, written, writtenTasks }: PendingTaskWrite,
 ): Promise<TaskWriteResult> {
 	return { written, tasks: await waitForCachedTasks(context.tasksSource, path, writtenTasks) };
 }

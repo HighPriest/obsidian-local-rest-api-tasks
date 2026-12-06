@@ -3,7 +3,14 @@ import { ensureTasksReady, findStatus, getNoteFile } from "../resolveTask";
 import { NEW_TASK_LAYOUT, serializeTaskLine } from "../serializer";
 import { type CreateTaskInput, parseCreateTaskInput } from "../taskInput";
 import { insertAtTarget, resolveNoteTarget } from "./noteTarget";
-import { finishTaskWrite, processNote, type TaskWriteResult, writtenLinesAt } from "./noteWrite";
+import {
+	finishTaskWrite,
+	type PendingTaskWrite,
+	pendingWrite,
+	processNote,
+	type TaskWriteResult,
+	writtenLinesAt,
+} from "./noteWrite";
 
 const TODO_SYMBOL = " ";
 
@@ -11,6 +18,13 @@ export async function createTask(
 	context: ExtensionContext,
 	body: unknown,
 ): Promise<TaskWriteResult> {
+	return finishTaskWrite(context, await writeCreateTask(context, body));
+}
+
+export async function writeCreateTask(
+	context: ExtensionContext,
+	body: unknown,
+): Promise<PendingTaskWrite> {
 	const input = parseCreateTaskInput(body, context.today());
 	ensureTasksReady(context.tasksSource);
 	const status = await findStatus(context, input.status ?? TODO_SYMBOL);
@@ -47,7 +61,7 @@ export async function createTask(
 			result: writtenLinesAt(target.path, inserted.result, [line]),
 		};
 	});
-	return finishTaskWrite(context, target.path, written);
+	return pendingWrite(target.path, written);
 }
 
 function createdDateOf(

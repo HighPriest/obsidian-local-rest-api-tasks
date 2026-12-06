@@ -80,7 +80,8 @@ src/
                      pickTaskFields, summarizeTasks
   inputValidation.ts shared zod pieces (dateExpression, booleanFlag) and parseOrThrow → 400
   relativeDate.ts    resolves today, tomorrow, +3d, -1w against a given today
-  taskInput.ts       create/update/delete input schemas, shared by REST and MCP
+  taskInput.ts       create/update/move/delete input schemas, shared by REST and MCP
+  batchInput.ts      the batch schema, built from taskInput's, and its whole-batch check
   taskDependencies.ts  blocked/blocking index for filters, blockedBy/blocking links for the detail
   resolveTask.ts     readiness checks and task/note/status lookups shared by reads and writes
   readTasks.ts       list/get/statuses/note tasks, used by routes and MCP
@@ -89,8 +90,8 @@ src/
   noteStructure.ts   where a new line goes (heading sections) and which lines nest under a line
   dailyNotes.ts      daily note path from the Daily Notes core plugin settings
   waitForCachedTasks.ts  waits (≤ 2 s) for the Tasks cache to index lines just written
-  writeTasks/        createTask, updateTask, toggleTask, moveTask, deleteTask, noteTarget
-                     (path/dailyNote/heading rules), noteWrite; used by routes and MCP
+  writeTasks/        createTask, updateTask, toggleTask, moveTask, deleteTask, batchTasks,
+                     noteTarget (path/dailyNote/heading rules), noteWrite; used by routes and MCP
   routes.ts          REST
   mcp/               MCP tools: readTools, writeTools, toolParts, fitToBudget, index (registerMcp)
   openApi/           OpenAPI description: components, paths, index (registerOpenApi)
@@ -699,6 +700,29 @@ errorCode } } | { index, skipped: true }] }`.
   it, including two operations on the same note.
 - Wait for the Tasks cache once, at the end, not after every operation, so a batch of 100 does
   not take 200 s. Any operation that needs the cache waits for it then.
+
+Decisions made while building it:
+
+- Each write service is split into a write phase (`writeCreateTask`, `writeUpdateTask`,
+  `writeToggleTask`, `writeMoveTask`) that returns a `PendingTaskWrite`, and
+  `finishTaskWrite`, which waits for the cache. The single routes run both; the batch runs the
+  write phases, then finishes all of them at once, in parallel, so a batch waits at most about
+  2 s.
+- An operation is flat: `{ op, id, ...the single route's body }`, with delete's `cascade` as a
+  boolean. `batchInput.ts` builds the operation schemas from `taskInput.ts`'s with
+  `.extend`, so MCP clients get the full schema.
+- The whole-batch check runs each operation's own parser (`parseTaskKeyOrThrow`,
+  `parseCreateTaskInput`, …) and prefixes errors with `operations[i]: `. "Path or dailyNote,
+  not both" moved from `resolveNoteTarget` into the create and move parsers for this.
+- Before waiting, each written line is found again in its note's final text (write rules 1–2,
+  `findHashedLine` in `writer.ts`), so `written` gives ids where the lines end up. A line a
+  later operation rewrote keeps its written id and is not waited for.
+- An operation can name a task by an id from before the batch even after earlier operations
+  shifted it, through write rule 2. A second operation on a line an earlier one rewrote fails
+  with `40930`; that is documented rather than worked around.
+- A failure that is not a `TaskApiError` is reported in the operation's result with the new
+  code `50030` (`OperationFailed`), rather than failing the whole call and hiding what the
+  earlier operations wrote.
 
 ## Task 18: Verify the new features in the running Obsidian vault
 

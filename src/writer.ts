@@ -7,16 +7,24 @@ interface FileLine {
 }
 
 export function locateTaskLine(fileText: string, location: TaskLocation): number {
-	const lines = splitLines(fileText);
-	const statedIndex = location.line - 1;
-	const statedLine = lines[statedIndex];
-	if (statedLine && hashLine(statedLine.content) === location.lineHash) return statedIndex;
+	const index = findHashedLine(readLines(fileText), location.line - 1, location.lineHash);
+	if (index === null) throw staleTaskIdError(location);
+	return index;
+}
 
+/** Write rules 1–2: the line at `statedIndex` if it has the hash, else the one line that has it. */
+export function findHashedLine(
+	lines: string[],
+	statedIndex: number,
+	lineHash: string,
+): number | null {
+	if (lines[statedIndex] !== undefined && hashLine(lines[statedIndex]) === lineHash) {
+		return statedIndex;
+	}
 	const matchingIndexes = lines.flatMap((line, index) =>
-		hashLine(line.content) === location.lineHash ? [index] : [],
+		hashLine(line) === lineHash ? [index] : [],
 	);
-	if (matchingIndexes.length === 1) return matchingIndexes[0];
-	throw staleTaskIdError(location);
+	return matchingIndexes.length === 1 ? matchingIndexes[0] : null;
 }
 
 export function readLines(fileText: string): string[] {

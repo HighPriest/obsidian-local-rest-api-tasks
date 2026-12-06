@@ -11,22 +11,13 @@ export interface NoteTarget {
 	heading: string | undefined;
 }
 
-/** A daily note without a heading defaults to the daily note heading of the settings. */
+/** Takes parsed input, which has a path or a dailyNote; a daily note defaults to its heading. */
 export function resolveNoteTarget(context: ExtensionContext, input: NoteTargetInput): NoteTarget {
-	if (input.path !== undefined && input.dailyNote !== undefined) {
-		throw new TaskApiError(
-			TaskErrorCode.InvalidBody,
-			"Give either path or dailyNote, not both.",
-		);
-	}
-	if (input.dailyNote !== undefined) {
-		return {
-			path: dailyNotePath(context.app, input.dailyNote),
-			heading: input.heading ?? context.settings().dailyNoteHeading,
-		};
-	}
-	if (input.path !== undefined) return { path: input.path, heading: input.heading };
-	throw new TaskApiError(TaskErrorCode.InvalidBody, "Give the note as path or dailyNote.");
+	if (input.dailyNote === undefined) return { path: input.path ?? "", heading: input.heading };
+	return {
+		path: dailyNotePath(context.app, input.dailyNote),
+		heading: input.heading ?? context.settings().dailyNoteHeading,
+	};
 }
 
 /** Inserts the lines at the end of the target's heading section; the result is their index. */

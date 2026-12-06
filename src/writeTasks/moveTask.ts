@@ -14,7 +14,13 @@ import { parseMoveTaskInput } from "../taskInput";
 import type { WrittenLine } from "../waitForCachedTasks";
 import { locateTaskLine, readLines, replaceLines } from "../writer";
 import { insertAtTarget, type NoteTarget, resolveNoteTarget } from "./noteTarget";
-import { finishTaskWrite, processNote, type TaskWriteResult, writtenLinesAt } from "./noteWrite";
+import {
+	finishTaskWrite,
+	type PendingTaskWrite,
+	processNote,
+	type TaskWriteResult,
+	writtenLinesAt,
+} from "./noteWrite";
 
 /** A task line and the lines nested under it. */
 interface TaskBlock {
@@ -33,6 +39,14 @@ export async function moveTask(
 	key: string,
 	body: unknown,
 ): Promise<TaskWriteResult> {
+	return finishTaskWrite(context, await writeMoveTask(context, key, body));
+}
+
+export async function writeMoveTask(
+	context: ExtensionContext,
+	key: string,
+	body: unknown,
+): Promise<PendingTaskWrite> {
 	const taskKey = parseTaskKeyOrThrow(key);
 	const input = parseMoveTaskInput(body, context.today());
 	ensureTasksReady(context.tasksSource);
@@ -52,7 +66,7 @@ export async function moveTask(
 			? await moveWithinNote(context, sourceFile, location, target)
 			: await moveAcrossNotes(context, sourceFile, targetFile, location, target);
 	const writtenTasks = written.filter((_, offset) => sourceTaskLines.has(sourceLines[offset]));
-	return finishTaskWrite(context, target.path, written, writtenTasks);
+	return { path: target.path, written, writtenTasks };
 }
 
 function moveWithinNote(

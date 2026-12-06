@@ -4,11 +4,12 @@ import type { LocalRestApiPublicApi, VaultSubresourceRequest } from "obsidian-lo
 import type { ExtensionContext } from "./context";
 import { getTask, listNoteTasks, listStatuses, listTasks, summarizeTaskList } from "./readTasks";
 import { asTaskApiError } from "./taskApiError";
-import { createTask, deleteTask, moveTask, toggleTask, updateTask } from "./writeTasks";
+import { createTask, deleteTask, moveTask, runBatch, toggleTask, updateTask } from "./writeTasks";
 
 export const TASKS_PATH = "/tasks/";
 export const STATUSES_PATH = "/tasks/statuses/";
 export const SUMMARY_PATH = "/tasks/summary/";
+export const BATCH_PATH = "/tasks/batch/";
 export const TASK_PATH = "/tasks/:id/";
 export const TOGGLE_TASK_PATH = "/tasks/:id/toggle/";
 export const MOVE_TASK_PATH = "/tasks/:id/move/";
@@ -21,11 +22,12 @@ export function registerRoutes(api: LocalRestApiPublicApi, context: ExtensionCon
 	api.addRoute(TASKS_PATH)
 		.get(respondWith((request) => listTasks(context, request.query)))
 		.post(respondWith((request) => createTask(context, request.body), HTTP_CREATED));
-	// Registered before TASK_PATH, which would otherwise read "statuses" or "summary" as a task id.
+	// Registered before TASK_PATH, which would otherwise read "statuses", "summary" or "batch" as an id.
 	api.addRoute(STATUSES_PATH).get(respondWith(() => listStatuses(context)));
 	api.addRoute(SUMMARY_PATH).get(
 		respondWith((request) => summarizeTaskList(context, request.query)),
 	);
+	api.addRoute(BATCH_PATH).post(respondWith((request) => runBatch(context, request.body)));
 	api.addRoute(TASK_PATH)
 		.get(respondWith((request) => getTask(context, request.params.id)))
 		.patch(respondWith((request) => updateTask(context, request.params.id, request.body)))

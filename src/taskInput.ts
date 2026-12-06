@@ -103,11 +103,13 @@ export type NoteTargetInput = Pick<CreateTaskInput, "path" | "dailyNote" | "head
 
 export function parseCreateTaskInput(body: unknown, today: string): CreateTaskInput {
 	const input = parseOrThrow(createTaskInputSchema, body, TaskErrorCode.InvalidBody);
+	ensureOneNote(input);
 	return withResolvedDailyNote(withResolvedDates(input, today), today);
 }
 
 export function parseMoveTaskInput(body: unknown, today: string): MoveTaskInput {
 	const input = parseOrThrow(moveTaskInputSchema, body, TaskErrorCode.InvalidBody);
+	ensureOneNote(input);
 	return withResolvedDailyNote(input, today);
 }
 
@@ -117,6 +119,18 @@ export function parseUpdateTaskInput(body: unknown, today: string): UpdateTaskIn
 		throw new TaskApiError(TaskErrorCode.InvalidBody, "Give at least one field to change.");
 	}
 	return withResolvedDates(changes, today);
+}
+
+function ensureOneNote(input: NoteTargetInput): void {
+	if (input.path !== undefined && input.dailyNote !== undefined) {
+		throw new TaskApiError(
+			TaskErrorCode.InvalidBody,
+			"Give either path or dailyNote, not both.",
+		);
+	}
+	if (input.path === undefined && input.dailyNote === undefined) {
+		throw new TaskApiError(TaskErrorCode.InvalidBody, "Give the note as path or dailyNote.");
+	}
 }
 
 function withResolvedDailyNote<Input extends NoteTargetInput>(input: Input, today: string): Input {

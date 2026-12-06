@@ -14,5 +14,5 @@
 - [x] Task 14: Dependencies and urgency (blocked/blocking filters, urgency sort, detail links)
 - [x] Task 15: Task summary with counts and grouping
 - [x] Task 16: Move a task to another note or heading
-- [ ] Task 17: Batch operations
+- [x] Task 17: Batch operations
 - [ ] Task 18: Verify the new features in the running Obsidian vault
