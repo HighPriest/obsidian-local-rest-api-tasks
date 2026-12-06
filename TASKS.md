@@ -3,7 +3,7 @@
 - [x] Task 3: Filters and read routes (list, get, statuses, vault subresource)
 - [x] Task 4: Read-only MCP tools
 - [x] Task 5: Line writer with conflict detection, and toggle
-- [ ] Task 6: Create, update and delete routes
+- [x] Task 6: Create, update and delete routes
 - [ ] Task 7: Write MCP tools
 - [ ] Task 8: OpenAPI description, addState and README
 - [ ] Task 9: Verify in the running Obsidian vault

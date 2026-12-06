@@ -1,61 +1,19 @@
-import { App } from "obsidian";
 import request from "supertest";
 
-import { registerRoutes } from "./routes";
 import { encodeTaskId } from "./taskId";
-import { TasksSource } from "./tasksSource";
-import { API_KEY, FakeHost } from "./testing/fakeHost";
-import { FakeTasksPlugin, makeTask } from "./testing/fakeTasksPlugin";
-import { addNote, onNoteWrite, readNote } from "./testing/mockVault";
-
-const TASK_LINE = /^\s*- \[.\] /;
-
-interface TestSetup {
-	app: App;
-	host: FakeHost;
-	tasksPlugin: FakeTasksPlugin;
-}
-
-function setUp(notes: Record<string, string>): TestSetup {
-	const app = new App();
-	const tasksPlugin = new FakeTasksPlugin();
-	tasksPlugin.install(app);
-	for (const [path, content] of Object.entries(notes)) {
-		addNote(app, path, content);
-		reindex(tasksPlugin, path, content);
-	}
-	onNoteWrite(app, (path, content) => reindex(tasksPlugin, path, content));
-
-	const host = new FakeHost(app);
-	registerRoutes(host.api, { app, tasksSource: new TasksSource(app), today: () => "2026-12-05" });
-	return { app, host, tasksPlugin };
-}
-
-function reindex(tasksPlugin: FakeTasksPlugin, path: string, content: string): void {
-	const otherNotesTasks = tasksPlugin.tasks.filter((task) => task.taskLocation.path !== path);
-	const noteTasks = content.split("\n").flatMap((line, lineNumber) =>
-		TASK_LINE.test(line)
-			? [
-					makeTask({
-						originalMarkdown: line,
-						id: /🆔 (\S+)/.exec(line)?.[1] ?? "",
-						taskLocation: { path, lineNumber, precedingHeader: null },
-					}),
-				]
-			: [],
-	);
-	tasksPlugin.tasks = [...otherNotesTasks, ...noteTasks];
-}
+import type { FakeHost } from "./testing/fakeHost";
+import { readNote } from "./testing/mockVault";
+import { authorized, setUpWritableVault } from "./testing/writableVault";
 
 function toggle(host: FakeHost, id: string): request.Test {
-	return request(host.server)
-		.post(`/tasks/${encodeURIComponent(id)}/toggle/`)
-		.set("Authorization", `Bearer ${API_KEY}`);
+	return authorized(request(host.server).post(`/tasks/${encodeURIComponent(id)}/toggle/`));
 }
 
 describe("POST /tasks/{id}/toggle/", () => {
 	test("writes the toggled line and returns the re-indexed task", async () => {
-		const { app, host, tasksPlugin } = setUp({ "Inbox.md": "# Inbox\n- [ ] Buy milk\n" });
+		const { app, host, tasksPlugin } = setUpWritableVault({
+			"Inbox.md": "# Inbox\n- [ ] Buy milk\n",
+		});
 		tasksPlugin.toggleResult = "- [x] Buy milk ✅ 2026-12-05";
 
 		const response = await toggle(host, encodeTaskId("Inbox.md", 2, "- [ ] Buy milk"));
@@ -76,7 +34,7 @@ describe("POST /tasks/{id}/toggle/", () => {
 	});
 
 	test("writes both lines of a recurring task", async () => {
-		const { app, host, tasksPlugin } = setUp({
+		const { app, host, tasksPlugin } = setUpWritableVault({
 			"Inbox.md": "- [ ] Water plants 🔁 every week\n",
 		});
 		tasksPlugin.toggleResult = [
@@ -95,7 +53,7 @@ describe("POST /tasks/{id}/toggle/", () => {
 	});
 
 	test("removes the line when the task deletes itself on completion", async () => {
-		const { app, host, tasksPlugin } = setUp({
+		const { app, host, tasksPlugin } = setUpWritableVault({
 			"Inbox.md": "- [ ] Once 🏁 delete\n- [ ] Keep\n",
 		});
 		tasksPlugin.toggleResult = "";
@@ -107,7 +65,9 @@ describe("POST /tasks/{id}/toggle/", () => {
 	});
 
 	test("toggles a task found by its Tasks id", async () => {
-		const { app, host, tasksPlugin } = setUp({ "Inbox.md": "- [ ] Report 🆔 rep1\n" });
+		const { app, host, tasksPlugin } = setUpWritableVault({
+			"Inbox.md": "- [ ] Report 🆔 rep1\n",
+		});
 		tasksPlugin.toggleResult = "- [x] Report 🆔 rep1";
 
 		const response = await toggle(host, "rep1");
@@ -117,7 +77,9 @@ describe("POST /tasks/{id}/toggle/", () => {
 	});
 
 	test("keeps the note's CRLF line breaks", async () => {
-		const { app, host, tasksPlugin } = setUp({ "Inbox.md": "# Inbox\r\n- [ ] Buy milk\r\n" });
+		const { app, host, tasksPlugin } = setUpWritableVault({
+			"Inbox.md": "# Inbox\r\n- [ ] Buy milk\r\n",
+		});
 		tasksPlugin.toggleResult = "- [x] Buy milk";
 
 		await toggle(host, encodeTaskId("Inbox.md", 2, "- [ ] Buy milk"));
@@ -126,7 +88,7 @@ describe("POST /tasks/{id}/toggle/", () => {
 	});
 
 	test("answers 409 and leaves the note alone when the task changed", async () => {
-		const { app, host, tasksPlugin } = setUp({ "Inbox.md": "- [x] Buy milk\n" });
+		const { app, host, tasksPlugin } = setUpWritableVault({ "Inbox.md": "- [x] Buy milk\n" });
 		tasksPlugin.toggleResult = "- [ ] Buy milk";
 
 		const response = await toggle(host, encodeTaskId("Inbox.md", 1, "- [ ] Buy milk"));
@@ -138,7 +100,7 @@ describe("POST /tasks/{id}/toggle/", () => {
 	});
 
 	test("answers 404 when the note does not exist", async () => {
-		const { host } = setUp({});
+		const { host } = setUpWritableVault({});
 
 		const response = await toggle(host, encodeTaskId("Gone.md", 1, "- [ ] x"));
 

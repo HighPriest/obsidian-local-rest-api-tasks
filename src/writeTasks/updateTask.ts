@@ -1,0 +1,107 @@
+import type { ExtensionContext } from "../context";
+import {
+	ensureTasksReady,
+	findStatus,
+	getNoteFile,
+	locationOf,
+	parseTaskKeyOrThrow,
+	resolveTask,
+} from "../resolveTask";
+import {
+	NEW_TASK_LAYOUT,
+	readStatusSymbol,
+	readTaskLineLayout,
+	serializeTaskLine,
+	type TaskLineFields,
+	taskLineFieldsOf,
+} from "../serializer";
+import { TaskApiError } from "../taskApiError";
+import { toTaskDto } from "../taskDto";
+import { parseUpdateTaskInput, type UpdateTaskInput } from "../taskInput";
+import type { ConfiguredStatus } from "../tasksSource";
+import { locateTaskLine, readLine, replaceLines } from "../writer";
+import {
+	finishTaskWrite,
+	processNote,
+	type TaskWriteResult,
+	toggleLine,
+	writtenLinesAt,
+} from "./noteWrite";
+
+const DONE_TYPE = "DONE";
+
+type StatusChange = "completes" | "reopens" | "plain";
+
+/** Completing a task goes through Tasks' toggle, so done dates and recurrence match the editor. */
+export async function updateTask(
+	context: ExtensionContext,
+	key: string,
+	body: unknown,
+): Promise<TaskWriteResult> {
+	const taskKey = parseTaskKeyOrThrow(key);
+	const changes = parseUpdateTaskInput(body);
+	ensureTasksReady(context.tasksSource);
+	const task = resolveTask(context, taskKey);
+	const current = toTaskDto(task);
+	const targetStatus =
+		changes.status === undefined ? undefined : await findStatus(context, changes.status);
+	const statusChange = classifyStatusChange(current.status.type, targetStatus);
+	const fields = applyChanges(taskLineFieldsOf(current), changes, statusChange);
+	const location = locationOf(task);
+	const file = getNoteFile(context, location.path);
+
+	const written = await processNote(context, file, (fileText) => {
+		const index = locateTaskLine(fileText, location);
+		const layout = readTaskLineLayout(readLine(fileText, index)) ?? NEW_TASK_LAYOUT;
+		const updatedLine = serializeTaskLine(fields, layout);
+		const newLines =
+			statusChange === "completes" && targetStatus
+				? completeLine(context, updatedLine, location.path, targetStatus.symbol)
+				: [updatedLine];
+		return {
+			fileText: replaceLines(fileText, index, 1, newLines),
+			result: writtenLinesAt(location.path, index, newLines),
+		};
+	});
+	return finishTaskWrite(context, location.path, written);
+}
+
+function classifyStatusChange(
+	currentType: string,
+	target: ConfiguredStatus | undefined,
+): StatusChange {
+	if (target?.type === DONE_TYPE && currentType !== DONE_TYPE) return "completes";
+	if (target && target.type !== DONE_TYPE && currentType === DONE_TYPE) return "reopens";
+	return "plain";
+}
+
+function applyChanges(
+	fields: TaskLineFields,
+	changes: UpdateTaskInput,
+	statusChange: StatusChange,
+): TaskLineFields {
+	const { dates = {}, status, ...otherChanges } = changes;
+	const updated = { ...fields, ...otherChanges, dates: { ...fields.dates, ...dates } };
+	if (status !== undefined && statusChange !== "completes") updated.status = status;
+	if (statusChange === "reopens" && dates.done === undefined) updated.dates.done = null;
+	return updated;
+}
+
+function completeLine(
+	context: ExtensionContext,
+	lineText: string,
+	path: string,
+	symbol: string,
+): string[] {
+	const toggled = toggleLine(context, lineText, path);
+	const reachedSymbols = toggled.map((line) => readStatusSymbol(line));
+	if (toggled.length > 0 && !reachedSymbols.includes(symbol)) {
+		const reached = reachedSymbols.map((reachedSymbol) => `[${reachedSymbol}]`).join(" and ");
+		throw new TaskApiError(
+			409,
+			"status_not_reachable",
+			`Completing this task with the Tasks toggle gives ${reached}, not [${symbol}].`,
+		);
+	}
+	return toggled;
+}

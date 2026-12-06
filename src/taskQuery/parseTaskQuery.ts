@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TaskApiError } from "../taskApiError";
+import { booleanFlag, isoDate, parseOrThrow } from "../inputValidation";
 import { TASK_PRIORITIES, type TaskPriority } from "../taskDto";
 
 export const FILTER_DATE_FIELDS = ["due", "scheduled", "start"] as const;
@@ -38,9 +38,6 @@ export interface TaskQuery {
 	limit: number;
 	offset: number;
 }
-
-const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "must be a YYYY-MM-DD date");
-const booleanFlag = z.enum(["true", "false"]).transform((flag) => flag === "true");
 
 function commaList<Item extends z.ZodTypeAny>(item: Item) {
 	return z
@@ -87,14 +84,7 @@ const taskQueryParamsSchema = z
 type TaskQueryParams = z.output<typeof taskQueryParamsSchema>;
 
 export function parseTaskQuery(params: unknown): TaskQuery {
-	const parsed = taskQueryParamsSchema.safeParse(params);
-	if (!parsed.success) {
-		const problems = parsed.error.issues.map(
-			(issue) => `${issue.path.join(".") || "query"}: ${issue.message}`,
-		);
-		throw new TaskApiError(400, "invalid_query", problems.join("; "));
-	}
-	return toTaskQuery(parsed.data);
+	return toTaskQuery(parseOrThrow(taskQueryParamsSchema, params, "invalid_query"));
 }
 
 function toTaskQuery(params: TaskQueryParams): TaskQuery {

@@ -19,22 +19,48 @@ export function locateTaskLine(fileText: string, location: TaskLocation): number
 	throw staleTaskIdError(location);
 }
 
-export function readLine(fileText: string, index: number): string {
-	return splitLines(fileText)[index].content;
+export function readLines(fileText: string): string[] {
+	return splitLines(fileText).map((line) => line.content);
 }
 
-export function replaceLine(fileText: string, index: number, replacementLines: string[]): string {
+export function readLine(fileText: string, index: number): string {
+	return readLines(fileText)[index];
+}
+
+export function replaceLines(
+	fileText: string,
+	index: number,
+	removedCount: number,
+	replacementLines: string[],
+): string {
 	const lines = splitLines(fileText);
-	const replacedLineBreak = lines[index].lineBreak;
+	const replacedLineBreak = lines[index + removedCount - 1].lineBreak;
 	const innerLineBreak = replacedLineBreak || firstLineBreak(lines);
 	const replacement = replacementLines.map((content, offset) => ({
 		content,
 		lineBreak: offset === replacementLines.length - 1 ? replacedLineBreak : innerLineBreak,
 	}));
 
-	lines.splice(index, 1, ...replacement);
+	lines.splice(index, removedCount, ...replacement);
 	const removedLastLine = replacement.length === 0 && index === lines.length && index > 0;
 	if (removedLastLine) lines[index - 1].lineBreak = "";
+	return joinLines(lines);
+}
+
+export function insertLines(fileText: string, index: number, newLines: string[]): string {
+	const lines = splitLines(fileText);
+	const lineBreak = firstLineBreak(lines);
+	const inserted = newLines.map((content) => ({ content, lineBreak }));
+	if (index === lines.length) {
+		lines[index - 1].lineBreak = lineBreak;
+		inserted[inserted.length - 1].lineBreak = "";
+	}
+
+	lines.splice(index, 0, ...inserted);
+	return joinLines(lines);
+}
+
+function joinLines(lines: FileLine[]): string {
 	return lines.map((line) => line.content + line.lineBreak).join("");
 }
 

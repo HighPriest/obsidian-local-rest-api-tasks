@@ -5,6 +5,8 @@
  * package ships only types.
  */
 
+export { default as moment } from "moment";
+
 type Listener = (...data: unknown[]) => unknown;
 
 export interface EventRef {
@@ -72,6 +74,14 @@ export class Vault {
 	}
 }
 
+export class InternalPlugins {
+	plugins: Record<string, unknown> = {};
+
+	getPluginById(id: string): unknown {
+		return this.plugins[id] ?? null;
+	}
+}
+
 export class App {
 	vault = new Vault();
 	workspace = new Workspace();
@@ -79,6 +89,7 @@ export class App {
 		enabledPlugins: new Set<string>(),
 		plugins: {} as Record<string, unknown>,
 	};
+	internalPlugins = new InternalPlugins();
 }
 
 export interface PluginManifest {

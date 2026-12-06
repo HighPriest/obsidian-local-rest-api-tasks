@@ -1,0 +1,72 @@
+import { countNestedLines, findInsertionIndex } from "./noteStructure";
+
+describe("findInsertionIndex", () => {
+	test("appends after the last line with content when no heading is given", () => {
+		expect(findInsertionIndex(["# Note", "- [ ] a", "", ""], undefined)).toBe(2);
+	});
+
+	test("starts an empty note at its first line", () => {
+		expect(findInsertionIndex([""], undefined)).toBe(0);
+	});
+
+	test("appends at the end of the heading's section, before its trailing blank lines", () => {
+		const lines = ["# Day", "## Tasks", "- [ ] a", "", "## Notes", "text"];
+
+		expect(findInsertionIndex(lines, "Tasks")).toBe(3);
+	});
+
+	test("includes subsections in the section", () => {
+		const lines = ["## Tasks", "### Work", "- [ ] a", "## Notes"];
+
+		expect(findInsertionIndex(lines, "Tasks")).toBe(3);
+	});
+
+	test("writes right below a heading whose section is empty", () => {
+		expect(findInsertionIndex(["## Tasks", "", "## Notes"], "Tasks")).toBe(1);
+	});
+
+	test("runs a section of the last heading to the end of the note", () => {
+		expect(findInsertionIndex(["# Day", "## Tasks", "- [ ] a"], "Tasks")).toBe(3);
+	});
+
+	test.each(["tasks", "## Tasks", "  Tasks  "])("matches the heading given as %j", (heading) => {
+		expect(findInsertionIndex(["## Tasks", "- [ ] a"], heading)).toBe(2);
+	});
+
+	test("matches a heading with closing hashes", () => {
+		expect(findInsertionIndex(["## Tasks ##", "x"], "Tasks")).toBe(2);
+	});
+
+	test("ignores lines that look like headings in frontmatter and code blocks", () => {
+		const lines = ["---", "# Tasks", "---", "```", "# Tasks", "```", "#Tasks", "## Tasks", "a"];
+
+		expect(findInsertionIndex(lines, "Tasks")).toBe(9);
+	});
+
+	test("returns null when the heading is missing", () => {
+		expect(findInsertionIndex(["## Notes", "text"], "Tasks")).toBeNull();
+	});
+});
+
+describe("countNestedLines", () => {
+	test("counts the more indented lines below a line", () => {
+		const lines = ["- [ ] parent", "\t- [ ] child", "\t\t- grandchild", "- [ ] sibling"];
+
+		expect(countNestedLines(lines, 0)).toBe(2);
+	});
+
+	test("includes blank lines between nested lines, but not trailing ones", () => {
+		const lines = ["- [ ] parent", "    - [ ] child", "", "    more", "", "next"];
+
+		expect(countNestedLines(lines, 0)).toBe(3);
+	});
+
+	test("is zero for a line with nothing nested", () => {
+		expect(countNestedLines(["\t- [ ] a", "\t- [ ] b"], 0)).toBe(0);
+	});
+
+	test("treats a tab as four columns", () => {
+		expect(countNestedLines(["    - [ ] a", "\t- [ ] b", "\t  - [ ] c"], 0)).toBe(0);
+		expect(countNestedLines(["    - [ ] a", "\t  - [ ] c"], 0)).toBe(1);
+	});
+});

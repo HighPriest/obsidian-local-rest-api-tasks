@@ -2,9 +2,8 @@ import type { ExtensionContext } from "./context";
 import {
 	ensureTasksAvailable,
 	ensureTasksReady,
-	findTaskByLocation,
-	findTaskByTasksId,
 	parseTaskKeyOrThrow,
+	resolveTask,
 } from "./resolveTask";
 import { type TaskDto, toTaskDto } from "./taskDto";
 import {
@@ -43,13 +42,7 @@ export async function listTasks(
 export function getTask(context: ExtensionContext, key: string): TaskDetailDto {
 	const taskKey = parseTaskKeyOrThrow(key);
 	ensureTasksReady(context.tasksSource);
-
-	const tasks = context.tasksSource.tasks();
-	const task =
-		taskKey.kind === "tasksId"
-			? findTaskByTasksId(tasks, taskKey.tasksId)
-			: findTaskByLocation(context, tasks, taskKey.location);
-	return toTaskDetailDto(task);
+	return toTaskDetailDto(resolveTask(context, taskKey));
 }
 
 export async function listStatuses(

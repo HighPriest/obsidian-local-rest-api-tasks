@@ -1,6 +1,6 @@
 import { TaskApiError } from "./taskApiError";
 import { hashLine, type TaskLocation } from "./taskId";
-import { locateTaskLine, readLine, replaceLine } from "./writer";
+import { insertLines, locateTaskLine, readLine, readLines, replaceLines } from "./writer";
 
 function locationOf(line: number, lineText: string): TaskLocation {
 	return { path: "Inbox.md", line, lineHash: hashLine(lineText) };
@@ -46,28 +46,56 @@ describe("readLine", () => {
 	});
 });
 
-describe("replaceLine", () => {
+describe("readLines", () => {
+	test("returns every line without its line break", () => {
+		expect(readLines("a\r\nb\nc")).toEqual(["a", "b", "c"]);
+	});
+});
+
+describe("replaceLines", () => {
 	test("replaces one line in an LF note", () => {
-		expect(replaceLine("a\nb\nc\n", 1, ["B"])).toBe("a\nB\nc\n");
+		expect(replaceLines("a\nb\nc\n", 1, 1, ["B"])).toBe("a\nB\nc\n");
 	});
 
 	test("keeps CRLF line breaks, including for inserted lines", () => {
-		expect(replaceLine("a\r\nb\r\nc", 1, ["B1", "B2"])).toBe("a\r\nB1\r\nB2\r\nc");
+		expect(replaceLines("a\r\nb\r\nc", 1, 1, ["B1", "B2"])).toBe("a\r\nB1\r\nB2\r\nc");
 	});
 
 	test("keeps a CRLF note's breaks when the replaced line is the last one", () => {
-		expect(replaceLine("a\r\nb", 1, ["B1", "B2"])).toBe("a\r\nB1\r\nB2");
+		expect(replaceLines("a\r\nb", 1, 1, ["B1", "B2"])).toBe("a\r\nB1\r\nB2");
 	});
 
 	test("leaves other lines' breaks alone in a note with mixed breaks", () => {
-		expect(replaceLine("a\r\nb\nc\r\n", 1, ["B"])).toBe("a\r\nB\nc\r\n");
+		expect(replaceLines("a\r\nb\nc\r\n", 1, 1, ["B"])).toBe("a\r\nB\nc\r\n");
 	});
 
 	test("removes the line when there is no replacement", () => {
-		expect(replaceLine("a\nb\nc\n", 1, [])).toBe("a\nc\n");
+		expect(replaceLines("a\nb\nc\n", 1, 1, [])).toBe("a\nc\n");
 	});
 
-	test("removes the last line without leaving a dangling break", () => {
-		expect(replaceLine("a\nb", 1, [])).toBe("a");
+	test("removes several lines", () => {
+		expect(replaceLines("a\nb\nc\nd\n", 1, 2, [])).toBe("a\nd\n");
+	});
+
+	test("removes the last lines without leaving a dangling break", () => {
+		expect(replaceLines("a\nb\nc", 1, 2, [])).toBe("a");
+	});
+});
+
+describe("insertLines", () => {
+	test("inserts before the line at the index", () => {
+		expect(insertLines("a\nc\n", 1, ["b"])).toBe("a\nb\nc\n");
+	});
+
+	test("uses the note's CRLF line breaks", () => {
+		expect(insertLines("a\r\nc\r\n", 1, ["b"])).toBe("a\r\nb\r\nc\r\n");
+	});
+
+	test("appends after a last line that has no line break", () => {
+		expect(insertLines("a\r\nb", 2, ["c"])).toBe("a\r\nb\r\nc");
+	});
+
+	test("writes into an empty note", () => {
+		expect(insertLines("", 0, ["a"])).toBe("a\n");
 	});
 });

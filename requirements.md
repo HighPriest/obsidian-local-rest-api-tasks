@@ -69,12 +69,16 @@ src/
   taskId.ts          encodes and decodes task ids
   taskApiError.ts    error carrying HTTP status, error code and optional Retry-After
   taskQuery/         list query: parseTaskQuery, matchTask, compareTasks, globalQuery, selectTasks
-  resolveTask.ts     readiness checks and task/note lookups shared by reads and writes
+  inputValidation.ts shared zod pieces (isoDate, booleanFlag) and parseOrThrow → 400
+  taskInput.ts       create/update/delete input schemas, shared by REST and MCP
+  resolveTask.ts     readiness checks and task/note/status lookups shared by reads and writes
   readTasks.ts       list/get/statuses/note tasks, used by routes and MCP
-  serializer.ts      builds emoji-format task lines
-  writer.ts          pure line functions: locate a task line by hash, read it, replace it
+  serializer.ts      builds emoji-format task lines and reads a line's layout
+  writer.ts          pure line functions: locate a task line by hash, read, replace, insert
+  noteStructure.ts   where a new line goes (heading sections) and which lines nest under a line
+  dailyNotes.ts      daily note path from the Daily Notes core plugin settings
   waitForCachedTasks.ts  waits (≤ 2 s) for the Tasks cache to index lines just written
-  writeTasks.ts      create/update/toggle/delete, used by routes and MCP
+  writeTasks/        createTask, updateTask, toggleTask, deleteTask, used by routes and MCP
   routes.ts          REST
   mcp.ts             MCP tools
   openapi.ts         OpenAPI description
@@ -152,6 +156,8 @@ Dates are `YYYY-MM-DD` or `null`.
 - The Tasks query language (`query=` with the Tasks DSL). It needs the internal `Query` class.
 - A fallback parser for when the Tasks plugin is not installed.
 - A streamable "tasks changed" event.
+- Adding the Tasks global filter to new tasks (none by default), and setting `➕` on create
+  from Tasks' `setCreatedDate` (off by default); clients send `dates.created` when they want it.
 
 ## Task 1: Scaffold the extension plugin from the sample (lifecycle, build, deploy script)
 
@@ -226,13 +232,11 @@ Dates are `YYYY-MM-DD` or `null`.
   task returns both the completed and the new task.
 - Tests: moved line found by text, duplicate text → 409, deleted line → 409, recurrence
   producing two lines, CRLF files kept as CRLF.
-- `hashLine` ignores a trailing ``: the Tasks plugin splits notes on `
-` alone, so its
-  `originalMarkdown` keeps the `` of CRLF notes, while the writer compares line content.
+- `hashLine` ignores a trailing `\r`: the Tasks plugin splits notes on `\n` alone, so its
+  `originalMarkdown` keeps the `\r` of CRLF notes, while the writer compares line content.
 - Only the located task line is ever passed to Tasks' toggle command, which would otherwise turn a
   plain line into a task. Its result has 0 lines (`🏁 delete`), 1 line, or 2 (recurrence),
-  joined with `
-`; each new line keeps the replaced line's line break.
+  joined with `\n`; each new line keeps the replaced line's line break.
 - The Tasks cache re-indexes after the write, so a write responds with
   `{ written: [{ id, line, raw }], tasks: TaskDto[] }`: `written` always lists the new lines with
   fresh ids; `tasks` holds their full JSON once the cache has indexed them, waiting up to 2 s, and
@@ -240,8 +244,11 @@ Dates are `YYYY-MM-DD` or `null`.
 
 ## Task 6: Create, update and delete routes
 
-- `serializer.ts`: emoji format in the order Tasks writes it: description, priority, `🔁`, `➕`,
-  `🛫`, `⏳`, `📅`, `❌`, `✅`, `🆔`, `⛔`. Round-trip tests against real lines from the vault.
+- `serializer.ts`: emoji format in the order Tasks 8.6 writes it (its `TaskLayoutComponent`
+  order): description, `🆔`, `⛔`, priority, `🔁`, `🏁`, `➕`, `🛫`, `⏳`, `📅`, `❌`, `✅`, block
+  link. Indentation, list marker and a Markdown hard break are kept. Round-trip tests use the field
+  patterns found in the vault, with neutral descriptions. Lines whose fields are out of that order
+  are reordered on update, as Tasks itself does when it edits a line.
 - `POST /tasks/`: body `path` or `dailyNote: YYYY-MM-DD`, optional `heading` (default `Tasks`
   in daily notes, end of file otherwise), `description`, dates, `priority`, `recurrence`, `tags`,
   `status`. A missing heading → 400. A missing daily note → 404 (no note creation).
@@ -249,6 +256,29 @@ Dates are `YYYY-MM-DD` or `null`.
 - `DELETE /tasks/{id}`: 409 if the task has subtasks, unless `?cascade=true`.
 - Daily note path follows the vault's convention (e.g. `Journal/YYYY-MM-DD.md`), read from the
   Daily Notes core plugin settings when available.
+- Bodies are JSON (`Content-Type: application/json`, parsed by the host). Field names mirror the
+  task JSON: `status` is a symbol, `dates` an object of `YYYY-MM-DD` or `null`, `onCompletion`
+  `keep|delete`, `taskId`/`dependsOn` Tasks ids. Unknown fields → 400 `invalid_body`. `POST`
+  answers 201. Write responses are `{ written, tasks }` as in Task 5; `DELETE` answers
+  `{ deleted: [{ line, raw }] }`.
+- `status` must be a configured status symbol, else 400 `unknown_status`.
+- `POST` writes a top-level `- [ ]` line after the last non-blank line of the heading's section
+  (subsections included) or of the note. Headings match case-insensitively, a leading `#` run in
+  the input is ignored, and frontmatter and fenced code are skipped. `tags` are appended to the
+  description unless it already holds them.
+- `PATCH` reads the task's current fields from the Tasks cache, applies the change, re-serializes
+  and writes it only if the note's line still hashes to the cached one. `null` clears a field.
+  Completing (target type DONE, current not) serializes the other changes, then toggles that line;
+  if no resulting line has the requested symbol → 409 `status_not_reachable`, note untouched (a
+  `🏁 delete` task's line is removed, as in the editor). Reopening (current DONE, target not)
+  drops `✅` unless the change sets `dates.done`. Other status changes only change the symbol.
+- `DELETE` counts the lines nested under the task by indentation (tab = 4 columns), trailing
+  blank lines excluded: any nested line → 409 `task_has_subtasks` unless `cascade=true`, which
+  removes them too. `cascade` other than `true|false` → 400 `invalid_query`.
+- The daily note path comes from the Daily Notes core plugin's `folder` and `format` (formatted
+  with Obsidian's moment); without those settings, Obsidian's defaults (vault root, `YYYY-MM-DD`).
+  For example, `Journal/YYYY-MM-DD.md`.
+- Dates are checked to be calendar dates (`2026-02-30` → 400), in the list query too.
 
 ## Task 7: Write MCP tools
 

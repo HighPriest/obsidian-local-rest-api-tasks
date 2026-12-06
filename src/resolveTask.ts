@@ -3,7 +3,7 @@ import type { TFile } from "obsidian";
 import type { ExtensionContext } from "./context";
 import { staleTaskIdError, TaskApiError } from "./taskApiError";
 import { hashLine, parseTaskKey, type TaskKey, type TaskLocation } from "./taskId";
-import type { TasksPluginTask, TasksSource } from "./tasksSource";
+import type { ConfiguredStatus, TasksPluginTask, TasksSource } from "./tasksSource";
 
 const COLD_CACHE_RETRY_AFTER_SECONDS = 5;
 
@@ -78,4 +78,42 @@ export function findTaskByLocation(
 	);
 	if (sameText.length === 1) return sameText[0];
 	throw staleTaskIdError(location);
+}
+
+export function resolveTask(context: ExtensionContext, taskKey: TaskKey): TasksPluginTask {
+	const tasks = context.tasksSource.tasks();
+	return taskKey.kind === "tasksId"
+		? findTaskByTasksId(tasks, taskKey.tasksId)
+		: findTaskByLocation(context, tasks, taskKey.location);
+}
+
+/** Where to find the task in its note; a location key is used as it is, without the cache. */
+export function resolveTaskLocation(context: ExtensionContext, taskKey: TaskKey): TaskLocation {
+	if (taskKey.kind === "location") return taskKey.location;
+	return locationOf(findTaskByTasksId(context.tasksSource.tasks(), taskKey.tasksId));
+}
+
+export function locationOf(task: TasksPluginTask): TaskLocation {
+	return {
+		path: task.taskLocation.path,
+		line: task.taskLocation.lineNumber + 1,
+		lineHash: hashLine(task.originalMarkdown),
+	};
+}
+
+export async function findStatus(
+	context: ExtensionContext,
+	symbol: string,
+): Promise<ConfiguredStatus> {
+	const status = (await context.tasksSource.statuses()).find(
+		(candidate) => candidate.symbol === symbol,
+	);
+	if (!status) {
+		throw new TaskApiError(
+			400,
+			"unknown_status",
+			`No status with the symbol "${symbol}" is configured in Tasks.`,
+		);
+	}
+	return status;
 }

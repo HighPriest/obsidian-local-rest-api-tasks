@@ -57,6 +57,7 @@ export class FakeHost {
 			}
 			next();
 		});
+		this.server.use(express.json({ strict: false }));
 		this.server.use("/vault", (request, response, next) =>
 			this.dispatchSubresource(request, response, next),
 		);
