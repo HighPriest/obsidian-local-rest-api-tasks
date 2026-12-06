@@ -2,13 +2,14 @@ import type { LocalRestApiPublicApi } from "obsidian-local-rest-api";
 import { z } from "zod";
 
 import type { ExtensionContext } from "../context";
-import { createTaskInputSchema, updateTaskInputSchema } from "../taskInput";
-import { createTask, deleteTask, toggleTask, updateTask } from "../writeTasks";
+import { createTaskInputSchema, moveTaskInputSchema, updateTaskInputSchema } from "../taskInput";
+import { createTask, deleteTask, moveTask, toggleTask, updateTask } from "../writeTasks";
 import { runTool, TASK_ID_DESCRIPTION, taskIdArgument, toQueryParams } from "./toolParts";
 
 export const CREATE_TASK_TOOL = "task_create";
 export const UPDATE_TASK_TOOL = "task_update";
 export const TOGGLE_TASK_TOOL = "task_toggle";
+export const MOVE_TASK_TOOL = "task_move";
 export const DELETE_TASK_TOOL = "task_delete";
 
 // MCP clients assume a tool that is not read-only is destructive unless it says otherwise.
@@ -66,6 +67,20 @@ export function registerWriteTools(api: LocalRestApiPublicApi, context: Extensio
 		inputSchema: { id: taskIdArgument },
 		annotations: WRITE,
 		callback: (args) => runTool(() => toggleTask(context, taskIdArgument.parse(args.id))),
+	});
+
+	api.addMcpTool({
+		name: MOVE_TASK_TOOL,
+		title: "Move task",
+		description:
+			"Move a task, with the lines nested under it, to a note given by `path` or by " +
+			'the date of its daily note, under `heading` (default "Tasks" in daily notes) or ' +
+			"at the end of the note. The lines are re-indented to start top-level and are " +
+			`otherwise kept as they are. ${WRITE_RESULT_DESCRIPTION} ${TASK_ID_DESCRIPTION}`,
+		inputSchema: { id: taskIdArgument, ...moveTaskInputSchema.shape },
+		annotations: WRITE,
+		callback: ({ id, ...destination }) =>
+			runTool(() => moveTask(context, taskIdArgument.parse(id), destination)),
 	});
 
 	api.addMcpTool({

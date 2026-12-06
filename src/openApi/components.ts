@@ -125,26 +125,32 @@ const writableFields: Record<string, OpenApiObject> = {
 	},
 };
 
+const NOTE_TARGET_DESCRIPTION = "Give the note as `path` or `dailyNote`, not both.";
+
+const noteTargetProperties: Record<string, OpenApiObject> = {
+	path: { type: "string", minLength: 1, description: 'Vault path, e.g. "Projects/Home.md".' },
+	dailyNote: {
+		type: "string",
+		description:
+			"Date of an existing daily note, from the Daily Notes core plugin, as " +
+			`${DATE_EXPRESSION_FORMS}.`,
+	},
+	heading: {
+		type: "string",
+		minLength: 1,
+		description:
+			"Heading to write under. Defaults to the heading set in the extension's " +
+			'settings ("Tasks") for a daily note, else the task goes at the end of the note.',
+	},
+};
+
 const taskCreateInput: OpenApiObject = {
 	type: "object",
 	additionalProperties: false,
 	required: ["description"],
-	description: "Give the note as `path` or `dailyNote`, not both.",
+	description: NOTE_TARGET_DESCRIPTION,
 	properties: {
-		path: { type: "string", minLength: 1, description: 'Vault path, e.g. "Projects/Home.md".' },
-		dailyNote: {
-			type: "string",
-			description:
-				"Date of an existing daily note, from the Daily Notes core plugin, as " +
-				`${DATE_EXPRESSION_FORMS}.`,
-		},
-		heading: {
-			type: "string",
-			minLength: 1,
-			description:
-				"Heading to write under. Defaults to the heading set in the extension's " +
-				'settings ("Tasks") for a daily note, else the task goes at the end of the note.',
-		},
+		...noteTargetProperties,
 		tags: {
 			type: "array",
 			items: { type: "string", pattern: "^#?[^\\s#]+$" },
@@ -265,6 +271,12 @@ const schemas: Record<string, OpenApiObject> = {
 	}),
 	TaskCreateInput: taskCreateInput,
 	TaskUpdateInput: taskUpdateInput,
+	TaskMoveInput: {
+		type: "object",
+		additionalProperties: false,
+		description: NOTE_TARGET_DESCRIPTION,
+		properties: noteTargetProperties,
+	},
 	TaskWriteResult: objectOf({
 		written: {
 			type: "array",

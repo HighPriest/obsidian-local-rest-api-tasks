@@ -72,6 +72,7 @@ export AUTH="Authorization: Bearer <your API key>"
 | PATCH | `/tasks/{id}/` | Change a task's fields |
 | DELETE | `/tasks/{id}/` | Delete a task's line |
 | POST | `/tasks/{id}/toggle/` | Toggle a task, as clicking its checkbox does |
+| POST | `/tasks/{id}/move/` | Move a task, with its nested lines, to another note or heading |
 | GET | `/vault/{path}/tasks/` | List the tasks in one note |
 | GET | `/active/tasks/` | List the tasks in the active note |
 
@@ -230,6 +231,23 @@ curl -k -H "$AUTH" -X DELETE "$API/tasks/milk1/?cascade=true"
 Deleting a task that has nested lines answers `409` unless `cascade=true`. With `cascade=true`,
 the nested lines are deleted too.
 
+### Move
+
+```sh
+curl -k -H "$AUTH" -H "Content-Type: application/json" -X POST "$API/tasks/milk1/move/"   -d '{"path": "Projects/Home.md", "heading": "Errands"}'
+curl -k -H "$AUTH" -H "Content-Type: application/json" -X POST "$API/tasks/milk1/move/"   -d '{"dailyNote": "tomorrow"}'
+```
+
+The body names the target as create does: `path` or `dailyNote`, and an optional `heading`
+(default: the daily note heading in a daily note, else the end of the note). The task moves with
+the lines nested under it. They are re-indented so the task is top-level at the target, and are
+otherwise left byte for byte as they were. The answer is `{ written, tasks }`, with the new ids.
+
+Across notes the copy is written first and the original removed second. If the original changed
+in between, the copy is taken back out and the answer is `409` (`40930`). If the copy changed
+too, both stay in the vault and the answer is `409` (`40934`), with a message saying where each
+one is.
+
 ### State
 
 An authenticated `GET /` on the host includes this plugin's state under
@@ -257,6 +275,7 @@ strings.
 | `task_create` | Create a task | write |
 | `task_update` | Change a task's fields | write |
 | `task_toggle` | Toggle a task | write |
+| `task_move` | Move a task, with its nested lines, to another note or heading | write |
 | `task_delete` | Delete a task's line, with `cascade` for nested lines | destructive |
 
 Results are compact JSON, kept small enough for MCP clients:
@@ -289,6 +308,7 @@ error code divided by 100.
 | 40931 | Several tasks share this 🆔 value |
 | 40932 | Toggling cannot reach the requested status |
 | 40933 | The task has nested lines; delete with `cascade=true` |
+| 40934 | A move could not remove the original or take its copy back out; both copies remain |
 | 50330 | The Tasks plugin is not enabled |
 | 50331 | Tasks is still indexing the vault; retry after `Retry-After` seconds |
 

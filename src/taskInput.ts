@@ -61,21 +61,25 @@ const optionalTaskFields = z
 	})
 	.partial();
 
+const noteTargetFields = {
+	path: z
+		.string()
+		.min(1)
+		.optional()
+		.describe('Vault path of the note, e.g. "Projects/Home.md"; give this or dailyNote.'),
+	dailyNote: dateExpression
+		.optional()
+		.describe(
+			`Date of the daily note to write to, as ${DATE_EXPRESSION_FORMS}; give this or path.`,
+		),
+	heading: singleLineText
+		.optional()
+		.describe('Heading to write under; default "Tasks" in daily notes, else the note end.'),
+};
+
 export const createTaskInputSchema = optionalTaskFields
 	.extend({
-		path: z
-			.string()
-			.min(1)
-			.optional()
-			.describe('Vault path of the note, e.g. "Projects/Home.md"; give this or dailyNote.'),
-		dailyNote: dateExpression
-			.optional()
-			.describe(
-				`Date of the daily note to write to, as ${DATE_EXPRESSION_FORMS}; give this or path.`,
-			),
-		heading: singleLineText
-			.optional()
-			.describe('Heading to write under; default "Tasks" in daily notes, else the note end.'),
+		...noteTargetFields,
 		description: singleLineText.describe(DESCRIPTION_TEXT),
 		tags: z
 			.array(tag)
@@ -86,19 +90,25 @@ export const createTaskInputSchema = optionalTaskFields
 
 export const updateTaskInputSchema = optionalTaskFields.strict();
 
+export const moveTaskInputSchema = z.object(noteTargetFields).strict();
+
 const deleteTaskOptionsSchema = z.object({ cascade: booleanFlag.default("false") }).strict();
 
 type DatesInput = z.output<typeof datesInput>;
 export type CreateTaskInput = z.output<typeof createTaskInputSchema>;
 export type UpdateTaskInput = z.output<typeof updateTaskInputSchema>;
+export type MoveTaskInput = z.output<typeof moveTaskInputSchema>;
 export type DeleteTaskOptions = z.output<typeof deleteTaskOptionsSchema>;
+export type NoteTargetInput = Pick<CreateTaskInput, "path" | "dailyNote" | "heading">;
 
 export function parseCreateTaskInput(body: unknown, today: string): CreateTaskInput {
 	const input = parseOrThrow(createTaskInputSchema, body, TaskErrorCode.InvalidBody);
-	const withDates = withResolvedDates(input, today);
-	return input.dailyNote === undefined
-		? withDates
-		: { ...withDates, dailyNote: resolveDate(input.dailyNote, today) };
+	return withResolvedDailyNote(withResolvedDates(input, today), today);
+}
+
+export function parseMoveTaskInput(body: unknown, today: string): MoveTaskInput {
+	const input = parseOrThrow(moveTaskInputSchema, body, TaskErrorCode.InvalidBody);
+	return withResolvedDailyNote(input, today);
 }
 
 export function parseUpdateTaskInput(body: unknown, today: string): UpdateTaskInput {
@@ -107,6 +117,11 @@ export function parseUpdateTaskInput(body: unknown, today: string): UpdateTaskIn
 		throw new TaskApiError(TaskErrorCode.InvalidBody, "Give at least one field to change.");
 	}
 	return withResolvedDates(changes, today);
+}
+
+function withResolvedDailyNote<Input extends NoteTargetInput>(input: Input, today: string): Input {
+	if (input.dailyNote === undefined) return input;
+	return { ...input, dailyNote: resolveDate(input.dailyNote, today) };
 }
 
 function withResolvedDates<Input extends { dates?: DatesInput }>(

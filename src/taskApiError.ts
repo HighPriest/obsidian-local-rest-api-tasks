@@ -14,6 +14,7 @@ export enum TaskErrorCode {
 	AmbiguousTaskId = 40931,
 	StatusNotReachable = 40932,
 	TaskHasSubtasks = 40933,
+	MoveNotUndone = 40934,
 	TasksUnavailable = 50330,
 	TasksCacheCold = 50331,
 }

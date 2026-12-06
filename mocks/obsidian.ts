@@ -53,6 +53,10 @@ export class Vault {
 		return this.getFiles().find((file) => file.path === path) ?? null;
 	}
 
+	async read(file: TFile): Promise<string> {
+		return this.contents.get(file) ?? "";
+	}
+
 	async process(file: TFile, transform: (content: string) => string): Promise<string> {
 		const content = transform(this.contents.get(file) ?? "");
 		this.contents.set(file, content);

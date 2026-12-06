@@ -13,6 +13,6 @@
 - [x] Task 13: Every date field in filters and sorting, `happens`, and relative dates
 - [x] Task 14: Dependencies and urgency (blocked/blocking filters, urgency sort, detail links)
 - [x] Task 15: Task summary with counts and grouping
-- [ ] Task 16: Move a task to another note or heading
+- [x] Task 16: Move a task to another note or heading
 - [ ] Task 17: Batch operations
 - [ ] Task 18: Verify the new features in the running Obsidian vault

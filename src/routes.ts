@@ -4,13 +4,14 @@ import type { LocalRestApiPublicApi, VaultSubresourceRequest } from "obsidian-lo
 import type { ExtensionContext } from "./context";
 import { getTask, listNoteTasks, listStatuses, listTasks, summarizeTaskList } from "./readTasks";
 import { asTaskApiError } from "./taskApiError";
-import { createTask, deleteTask, toggleTask, updateTask } from "./writeTasks";
+import { createTask, deleteTask, moveTask, toggleTask, updateTask } from "./writeTasks";
 
 export const TASKS_PATH = "/tasks/";
 export const STATUSES_PATH = "/tasks/statuses/";
 export const SUMMARY_PATH = "/tasks/summary/";
 export const TASK_PATH = "/tasks/:id/";
 export const TOGGLE_TASK_PATH = "/tasks/:id/toggle/";
+export const MOVE_TASK_PATH = "/tasks/:id/move/";
 export const NOTE_TASKS_SUBRESOURCE = "tasks";
 
 const HTTP_OK = 200;
@@ -31,6 +32,9 @@ export function registerRoutes(api: LocalRestApiPublicApi, context: ExtensionCon
 		.delete(respondWith((request) => deleteTask(context, request.params.id, request.query)));
 	api.addRoute(TOGGLE_TASK_PATH).post(
 		respondWith((request) => toggleTask(context, request.params.id)),
+	);
+	api.addRoute(MOVE_TASK_PATH).post(
+		respondWith((request) => moveTask(context, request.params.id, request.body)),
 	);
 
 	api.addVaultSubresource(NOTE_TASKS_SUBRESOURCE).get(

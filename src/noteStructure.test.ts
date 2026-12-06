@@ -1,4 +1,4 @@
-import { countNestedLines, findInsertionIndex } from "./noteStructure";
+import { countNestedLines, findInsertionIndex, outdentLines } from "./noteStructure";
 
 describe("findInsertionIndex", () => {
 	test("appends after the last line with content when no heading is given", () => {
@@ -68,5 +68,35 @@ describe("countNestedLines", () => {
 	test("treats a tab as four columns", () => {
 		expect(countNestedLines(["    - [ ] a", "\t- [ ] b", "\t  - [ ] c"], 0)).toBe(0);
 		expect(countNestedLines(["    - [ ] a", "\t  - [ ] c"], 0)).toBe(1);
+	});
+});
+
+describe("outdentLines", () => {
+	test("makes the first line top-level and keeps the depth of the lines below it", () => {
+		const lines = ["\t\t- [ ] step", "\t\t\t- [ ] sub", "\t\t\t\tnote"];
+
+		expect(outdentLines(lines)).toEqual(["- [ ] step", "\t- [ ] sub", "\t\tnote"]);
+	});
+
+	test("leaves a top-level block as it is", () => {
+		const lines = ["- [ ] a", "    - [ ] b"];
+
+		expect(outdentLines(lines)).toBe(lines);
+	});
+
+	test("keeps blank lines inside the block", () => {
+		expect(outdentLines(["    - [ ] a", "", "        more"])).toEqual([
+			"- [ ] a",
+			"",
+			"    more",
+		]);
+	});
+
+	test("removes the first line's indent width, whatever mix of tabs and spaces makes it up", () => {
+		expect(outdentLines(["\t- [ ] a", "    \t- [ ] b"])).toEqual(["- [ ] a", "\t- [ ] b"]);
+	});
+
+	test("never removes a tab wider than the indent left to remove", () => {
+		expect(outdentLines(["  - [ ] a", "\t- [ ] b"])).toEqual(["- [ ] a", "\t- [ ] b"]);
 	});
 });

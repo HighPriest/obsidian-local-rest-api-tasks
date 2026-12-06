@@ -8,6 +8,7 @@ import {
 	GET_TASK_TOOL,
 	LIST_STATUSES_TOOL,
 	LIST_TASKS_TOOL,
+	MOVE_TASK_TOOL,
 	SUMMARIZE_TASKS_TOOL,
 	TOGGLE_TASK_TOOL,
 	UPDATE_TASK_TOOL,
@@ -25,6 +26,7 @@ describe("registerMcp", () => {
 			CREATE_TASK_TOOL,
 			UPDATE_TASK_TOOL,
 			TOGGLE_TASK_TOOL,
+			MOVE_TASK_TOOL,
 			DELETE_TASK_TOOL,
 		]);
 	});
@@ -33,6 +35,7 @@ describe("registerMcp", () => {
 		[CREATE_TASK_TOOL, false],
 		[UPDATE_TASK_TOOL, false],
 		[TOGGLE_TASK_TOOL, false],
+		[MOVE_TASK_TOOL, false],
 		[DELETE_TASK_TOOL, true],
 	])("marks %s as a write tool with destructiveHint %s", (name, destructive) => {
 		const { host } = setUpWritableVault({});
@@ -119,6 +122,27 @@ describe("task_toggle", () => {
 
 		expect(readNote(app, "Inbox.md")).toBe(tasksPlugin.toggleResult);
 		expect(body).toMatchObject({ written: [{ line: 1, raw: tasksPlugin.toggleResult }] });
+	});
+});
+
+describe("task_move", () => {
+	test("moves the task under a heading of another note", async () => {
+		const { app, host } = setUpWritableVault({
+			"Inbox.md": "- [ ] Buy milk\n",
+			"Home.md": "## Errands\n",
+		});
+
+		const { body } = await callTool(host, MOVE_TASK_TOOL, {
+			id: encodeTaskId("Inbox.md", 1, "- [ ] Buy milk"),
+			path: "Home.md",
+			heading: "Errands",
+		});
+
+		expect(readNote(app, "Home.md")).toBe("## Errands\n- [ ] Buy milk\n");
+		expect(readNote(app, "Inbox.md")).toBe("");
+		expect(body).toMatchObject({
+			written: [{ id: encodeTaskId("Home.md", 2, "- [ ] Buy milk"), line: 2 }],
+		});
 	});
 });
 

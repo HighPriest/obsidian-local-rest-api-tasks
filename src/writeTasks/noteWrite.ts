@@ -37,12 +37,14 @@ export function writtenLinesAt(path: string, index: number, rawLines: string[]):
 	});
 }
 
+/** Waits for Tasks to index `writtenTasks`, the written lines that are tasks. */
 export async function finishTaskWrite(
 	context: ExtensionContext,
 	path: string,
 	written: WrittenLine[],
+	writtenTasks = written,
 ): Promise<TaskWriteResult> {
-	return { written, tasks: await waitForCachedTasks(context.tasksSource, path, written) };
+	return { written, tasks: await waitForCachedTasks(context.tasksSource, path, writtenTasks) };
 }
 
 /** Toggles the line with Tasks' own command; the result has 0, 1 or 2 lines. */

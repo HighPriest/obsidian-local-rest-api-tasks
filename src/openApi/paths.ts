@@ -6,6 +6,7 @@ import {
 	SUMMARY_PATH,
 	TASK_PATH,
 	TASKS_PATH,
+	MOVE_TASK_PATH,
 	TOGGLE_TASK_PATH,
 } from "../routes";
 import { TASK_DATE_FIELDS, TASK_FIELDS, TASK_PRIORITIES } from "../taskDto";
@@ -277,6 +278,35 @@ export const TASKS_PATHS: Record<string, OpenApiObject> = {
 				"400": invalidTaskId,
 				"404": taskNotFound,
 				"409": staleOr(),
+				"503": tasksUnavailable,
+			},
+		},
+	},
+	[toOpenApiPath(MOVE_TASK_PATH)]: {
+		parameters: [taskIdParameter],
+		post: {
+			tags: [TASKS_TAG],
+			summary: "Move a task, with its nested lines, to another note or heading.",
+			description:
+				"The lines are re-indented so the task is top-level at the target, and are " +
+				"otherwise kept byte for byte. Across notes the copy is written first and the " +
+				"original removed second; if the original changed in between, the copy is " +
+				"taken back out.",
+			requestBody: { required: true, content: jsonContent("TaskMoveInput") },
+			responses: {
+				"200": success("The lines written at the target.", "TaskWriteResult"),
+				"400": failure(
+					"`40031`: invalid id. `40032`: the body is invalid. " +
+						"`40034`: the note has no such heading.",
+				),
+				"404": failure(
+					"`40430`: the note, daily note or target note does not exist. " +
+						"`40431`: no such task.",
+				),
+				"409": staleOr(
+					" `40934`: the task changed mid-move and its copy changed too, so both " +
+						"copies stay in the vault; the message says where.",
+				),
 				"503": tasksUnavailable,
 			},
 		},

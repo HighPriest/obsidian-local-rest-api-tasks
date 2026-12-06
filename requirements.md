@@ -89,7 +89,8 @@ src/
   noteStructure.ts   where a new line goes (heading sections) and which lines nest under a line
   dailyNotes.ts      daily note path from the Daily Notes core plugin settings
   waitForCachedTasks.ts  waits (≤ 2 s) for the Tasks cache to index lines just written
-  writeTasks/        createTask, updateTask, toggleTask, deleteTask, used by routes and MCP
+  writeTasks/        createTask, updateTask, toggleTask, moveTask, deleteTask, noteTarget
+                     (path/dailyNote/heading rules), noteWrite; used by routes and MCP
   routes.ts          REST
   mcp/               MCP tools: readTools, writeTools, toolParts, fitToBudget, index (registerMcp)
   openApi/           OpenAPI description: components, paths, index (registerOpenApi)
@@ -661,6 +662,25 @@ Decisions made while building it:
 - The response is `{ written, tasks }` with the task's new id, as other writes.
 - Test first in `writer.test.ts` / `noteStructure.test.ts` for the re-indentation, and in a
   `routes.move.test.ts` for same-note, cross-note, daily-note and conflict cases.
+
+Decisions made while building it:
+
+- `outdentLines` in `noteStructure.ts` removes the task line's indent width from every line,
+  counting a tab to the next multiple of four columns. It never removes a tab wider than the
+  width left to remove, so a nested line stays nested. Blockquote markers (`>`) are not
+  indentation and stay.
+- `writeTasks/noteTarget.ts` holds the target rules for create and move: `resolveNoteTarget`
+  (path or dailyNote, the daily note heading default) and `insertAtTarget` (heading section or
+  note end, `40034` for a missing heading). `taskInput.ts` shares the `path`, `dailyNote` and
+  `heading` fields between the two schemas.
+- Within one note the block is removed first, and the target is found in the remaining text.
+- Across notes the source is read with `vault.read` and located with write rules 1–2. Removing
+  it later requires the task line and all its nested lines to be unchanged, else `40930`. The
+  undo looks for the copy at its inserted index, then for a single exact match elsewhere.
+- A copy that cannot be taken back out answers the new code `40934` (`MoveNotUndone`), with
+  both locations in the message.
+- `tasks` in the answer lists the moved lines that were Tasks tasks at the source, so
+  `finishTaskWrite` does not wait out its 2 s timeout for plain nested lines.
 
 ## Task 17: Batch operations
 

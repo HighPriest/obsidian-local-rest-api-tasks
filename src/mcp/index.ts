@@ -13,6 +13,7 @@ export {
 export {
 	CREATE_TASK_TOOL,
 	DELETE_TASK_TOOL,
+	MOVE_TASK_TOOL,
 	TOGGLE_TASK_TOOL,
 	UPDATE_TASK_TOOL,
 } from "./writeTools";

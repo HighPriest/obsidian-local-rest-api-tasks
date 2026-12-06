@@ -41,6 +41,26 @@ export function countNestedLines(lines: string[], index: number): number {
 	return nestedCount;
 }
 
+/** Removes the first line's indent from every line, so the block starts top-level. */
+export function outdentLines(lines: string[]): string[] {
+	const removedWidth = indentWidth(lines[0]);
+	if (removedWidth === 0) return lines;
+	return lines.map((line) => line.slice(indentLengthWithin(line, removedWidth)));
+}
+
+/** The number of leading tabs and spaces that fit within `maxWidth` columns. */
+function indentLengthWithin(line: string, maxWidth: number): number {
+	let width = 0;
+	let length = 0;
+	for (const character of line) {
+		const nextWidth = nextIndentWidth(width, character);
+		if (nextWidth === null || nextWidth > maxWidth) break;
+		width = nextWidth;
+		length += 1;
+	}
+	return length;
+}
+
 function afterLastContent(lines: string[], start: number, end: number): number {
 	for (let index = end - 1; index >= start; index--) {
 		if (lines[index].trim() !== "") return index + 1;
@@ -80,9 +100,15 @@ function frontmatterEnd(lines: string[]): number {
 function indentWidth(line: string): number {
 	let width = 0;
 	for (const character of line) {
-		if (character === " ") width += 1;
-		else if (character === "\t") width += TAB_WIDTH - (width % TAB_WIDTH);
-		else break;
+		const nextWidth = nextIndentWidth(width, character);
+		if (nextWidth === null) break;
+		width = nextWidth;
 	}
 	return width;
+}
+
+function nextIndentWidth(width: number, character: string): number | null {
+	if (character === " ") return width + 1;
+	if (character === "\t") return width + TAB_WIDTH - (width % TAB_WIDTH);
+	return null;
 }
