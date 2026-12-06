@@ -537,6 +537,18 @@ Status filtering exists (`status=`). This task adds what you need to combine wit
 - Test first: `parseTaskQuery.test.ts` and `matchTask.test.ts` for each parameter, including the
   combination with `status`.
 
+Decisions made while building it:
+
+- `path`, `excludePath` and `heading` are not comma-separated, because folder names and headings
+  can contain commas, and splitting would change what an existing `path=Work, Home/` request
+  matches. Over REST, repeat the parameter (`?path=Work/&path=Home/`, OpenAPI `style: form,
+  explode: true`). In MCP they are arrays, and `path` still takes a single string too.
+- MCP arrays now reach the query parser as arrays, so each value is taken whole (`tag: ["a,b"]`
+  is one tag). A comma-separated REST parameter also takes repeated values, each one whole, where
+  it answered `400` before.
+- `open` is the complement of the closed set (`DONE`, `CANCELLED`, `NON_TASK`), the same test
+  `overdue` uses, so a status of type `EMPTY` counts as open.
+
 ## Task 13: Every date field in filters and sorting, `happens`, and relative dates
 
 - Date range filters (`…Before`, `…After`, `…On`) for `created`, `done` and `cancelled`, next to

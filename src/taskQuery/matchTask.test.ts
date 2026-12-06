@@ -13,7 +13,9 @@ const IN_PROGRESS = {
 };
 const DONE = { symbol: "x", name: "Done", type: "DONE", nextStatusSymbol: " " };
 
-function matches(task: TaskDto, params: Record<string, string>): boolean {
+const CANCELLED = { symbol: "-", name: "Cancelled", type: "CANCELLED", nextStatusSymbol: " " };
+
+function matches(task: TaskDto, params: Record<string, string | string[]>): boolean {
 	return matchesTaskQuery(task, parseTaskQuery(params), TODAY);
 }
 
@@ -126,5 +128,97 @@ describe("matchesTaskQuery", () => {
 
 		expect(matches(task, { hasDate: "due" })).toBe(true);
 		expect(matches(task, { hasDate: "due,scheduled" })).toBe(false);
+	});
+
+	test("noDate rules out every listed date", () => {
+		const task = toTaskDto(makeTask({ dueDate: fakeDate(TODAY) }));
+
+		expect(matches(task, { noDate: "scheduled,start" })).toBe(true);
+		expect(matches(task, { noDate: "due" })).toBe(false);
+	});
+
+	describe("open", () => {
+		const done = toTaskDto(makeTask({ status: DONE }));
+		const cancelled = toTaskDto(makeTask({ status: CANCELLED }));
+
+		test("open=true keeps todo and in progress tasks", () => {
+			expect(
+				[todo, inProgress, done, cancelled].map((task) => matches(task, { open: "true" })),
+			).toEqual([true, true, false, false]);
+		});
+
+		test("open=false keeps done and cancelled tasks", () => {
+			expect(
+				[todo, inProgress, done, cancelled].map((task) => matches(task, { open: "false" })),
+			).toEqual([false, false, true, true]);
+		});
+	});
+
+	describe("exclusions", () => {
+		test.each([
+			["type", "in_progress"],
+			["symbol", "/"],
+			["name", "in progress"],
+		])("excludeStatus drops a status given by %s", (_kind, status) => {
+			expect(matches(inProgress, { excludeStatus: status })).toBe(false);
+			expect(matches(todo, { excludeStatus: status })).toBe(true);
+		});
+
+		test("excludeStatus narrows a status filter", () => {
+			const params = { status: "todo,in_progress", excludeStatus: "/" };
+
+			expect(matches(todo, params)).toBe(true);
+			expect(matches(inProgress, params)).toBe(false);
+		});
+
+		test("excludeTag drops a task with the tag or a tag nested under it", () => {
+			const nested = toTaskDto(makeTask({ tags: ["#project/alpha"] }));
+
+			expect(matches(nested, { excludeTag: "project" })).toBe(false);
+			expect(matches(nested, { excludeTag: "#work" })).toBe(true);
+		});
+
+		test("excludePath drops a task under any listed prefix", () => {
+			const task = toTaskDto(
+				makeTask({
+					taskLocation: { path: "Archive/2025.md", lineNumber: 0, precedingHeader: null },
+				}),
+			);
+
+			expect(matches(task, { excludePath: ["Templates/", "Archive/"] })).toBe(false);
+			expect(matches(task, { excludePath: "Templates/" })).toBe(true);
+		});
+	});
+
+	test("matches any of several path prefixes", () => {
+		const task = toTaskDto(
+			makeTask({
+				taskLocation: { path: "Home/Garden.md", lineNumber: 0, precedingHeader: null },
+			}),
+		);
+
+		expect(matches(task, { path: ["Work/", "Home/"] })).toBe(true);
+		expect(matches(task, { path: ["Work/", "Archive/"] })).toBe(false);
+	});
+
+	test("matches the heading exactly, regardless of case", () => {
+		const task = toTaskDto(
+			makeTask({
+				taskLocation: { path: "a.md", lineNumber: 0, precedingHeader: "Next, maybe" },
+			}),
+		);
+
+		expect(matches(task, { heading: "next, MAYBE" })).toBe(true);
+		expect(matches(task, { heading: ["Done", "Next, maybe"] })).toBe(true);
+		expect(matches(task, { heading: "Next" })).toBe(false);
+		expect(matches(todo, { heading: "Next, maybe" })).toBe(false);
+	});
+
+	test("recurring matches tasks with or without a recurrence", () => {
+		const weekly = toTaskDto(makeTask({ recurrence: { toText: () => "every week" } }));
+
+		expect(matches(weekly, { recurring: "true" })).toBe(true);
+		expect(matches(todo, { recurring: "true" })).toBe(false);
+		expect(matches(todo, { recurring: "false" })).toBe(true);
 	});
 });

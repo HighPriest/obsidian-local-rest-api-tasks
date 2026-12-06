@@ -27,13 +27,20 @@ export interface SortKey {
 
 export interface TaskQuery {
 	statuses: string[];
-	pathPrefix?: string;
+	excludedStatuses: string[];
+	open?: boolean;
+	pathPrefixes: string[];
+	excludedPathPrefixes: string[];
 	tags: string[];
+	excludedTags: string[];
+	headings: string[];
+	recurring?: boolean;
 	text?: string;
 	priorities: TaskPriority[];
 	dateRanges: DateRange[];
 	overdue?: boolean;
 	requiredDates: DateField[];
+	absentDates: DateField[];
 	respectGlobalQuery: boolean;
 	sort: SortKey[];
 	fields: TaskField[];
@@ -41,16 +48,23 @@ export interface TaskQuery {
 	offset: number;
 }
 
+const commaSeparatedEntries = z.union([
+	z.string().transform((list) => list.split(",")),
+	z.array(z.string()),
+]);
+
 function commaList<Item extends z.ZodTypeAny>(item: Item) {
-	return z
-		.string()
-		.transform((list) => list.split(",").filter((entry) => entry !== ""))
+	return commaSeparatedEntries
+		.transform((entries) => entries.filter((entry) => entry !== ""))
 		.pipe(z.array(item));
 }
 
-const trimmedCommaList = z
-	.string()
-	.transform((list) => list.split(",").map((entry) => entry.trim()))
+const trimmedCommaList = commaSeparatedEntries
+	.transform((entries) => entries.map((entry) => entry.trim()))
+	.pipe(z.array(z.string().min(1)));
+
+const wholeValueList = z
+	.union([z.string().transform((value) => [value]), z.array(z.string())])
 	.pipe(z.array(z.string().min(1)));
 
 const sortKey = z
@@ -63,8 +77,14 @@ const taskFieldList = commaList(z.enum(TASK_FIELDS));
 export const taskQueryParamsSchema = z
 	.object({
 		status: commaList(z.string()).optional(),
-		path: z.string().min(1).optional(),
+		excludeStatus: commaList(z.string()).optional(),
+		open: booleanFlag.optional(),
+		path: wholeValueList.optional(),
+		excludePath: wholeValueList.optional(),
 		tag: trimmedCommaList.optional(),
+		excludeTag: trimmedCommaList.optional(),
+		heading: wholeValueList.optional(),
+		recurring: booleanFlag.optional(),
 		text: z.string().min(1).optional(),
 		priority: commaList(z.enum(TASK_PRIORITIES)).optional(),
 		dueBefore: isoDate.optional(),
@@ -78,6 +98,7 @@ export const taskQueryParamsSchema = z
 		startOn: isoDate.optional(),
 		overdue: booleanFlag.optional(),
 		hasDate: commaList(z.enum(FILTER_DATE_FIELDS)).optional(),
+		noDate: commaList(z.enum(FILTER_DATE_FIELDS)).optional(),
 		respectGlobalQuery: booleanFlag.default("true"),
 		sort: commaList(sortKey).optional(),
 		fields: taskFieldList.optional(),
@@ -88,10 +109,20 @@ export const taskQueryParamsSchema = z
 
 type TaskQueryParams = z.output<typeof taskQueryParamsSchema>;
 
+const consistentTaskQueryParams = taskQueryParamsSchema.superRefine((params, context) => {
+	const conflicting = params.noDate?.filter((field) => params.hasDate?.includes(field)) ?? [];
+	if (conflicting.length === 0) return;
+	context.addIssue({
+		code: "custom",
+		path: ["noDate"],
+		message: `rules out ${conflicting.join(", ")}, which hasDate requires`,
+	});
+});
+
 export const noteTasksParamsSchema = z.object({ fields: taskFieldList.optional() });
 
 export function parseTaskQuery(params: unknown): TaskQuery {
-	return toTaskQuery(parseOrThrow(taskQueryParamsSchema, params, TaskErrorCode.InvalidQuery));
+	return toTaskQuery(parseOrThrow(consistentTaskQueryParams, params, TaskErrorCode.InvalidQuery));
 }
 
 export function parseNoteTasksFields(params: unknown): TaskField[] {
@@ -101,13 +132,20 @@ export function parseNoteTasksFields(params: unknown): TaskField[] {
 function toTaskQuery(params: TaskQueryParams): TaskQuery {
 	return {
 		statuses: params.status ?? [],
-		pathPrefix: params.path,
+		excludedStatuses: params.excludeStatus ?? [],
+		open: params.open,
+		pathPrefixes: params.path ?? [],
+		excludedPathPrefixes: params.excludePath ?? [],
 		tags: params.tag ?? [],
+		excludedTags: params.excludeTag ?? [],
+		headings: params.heading ?? [],
+		recurring: params.recurring,
 		text: params.text,
 		priorities: params.priority ?? [],
 		dateRanges: toDateRanges(params),
 		overdue: params.overdue,
 		requiredDates: params.hasDate ?? [],
+		absentDates: params.noDate ?? [],
 		respectGlobalQuery: params.respectGlobalQuery,
 		sort: params.sort ?? [],
 		fields: params.fields ?? [],

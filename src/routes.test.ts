@@ -56,6 +56,21 @@ describe("GET /tasks/", () => {
 		expect(response.body.tasks.map((task: { line: number }) => task.line)).toEqual([1, 3]);
 	});
 
+	test("takes a repeated path parameter as several prefixes", async () => {
+		const { host } = setUp(
+			[taskAt("Work, Home/a.md", 0), taskAt("Archive/b.md", 0), taskAt("Inbox.md", 0)],
+			["Work, Home/a.md", "Archive/b.md", "Inbox.md"],
+		);
+
+		const response = await get(host, `${TASKS_PATH}?path=Work%2C%20Home%2F&path=Archive%2F`);
+
+		expect(response.status).toBe(200);
+		expect(response.body.tasks.map((task: { path: string }) => task.path)).toEqual([
+			"Archive/b.md",
+			"Work, Home/a.md",
+		]);
+	});
+
 	test("returns only the fields asked for, with the id", async () => {
 		const { host } = setUp([taskAt("Inbox.md", 0)]);
 

@@ -3,7 +3,7 @@ import { App } from "obsidian";
 import { encodeTaskId } from "../taskId";
 import type { TasksPluginTask } from "../tasksSource";
 import { FakeHost } from "../testing/fakeHost";
-import { fakeDate, FakeTasksPlugin, makeTask } from "../testing/fakeTasksPlugin";
+import { fakeDate, FakeTasksPlugin, makeTask, TODO_STATUS } from "../testing/fakeTasksPlugin";
 import { callTool, errorText } from "../testing/mcpTools";
 import { addNote } from "../testing/mockVault";
 import { makeContext } from "../testing/testContext";
@@ -66,6 +66,31 @@ describe("task_list", () => {
 
 		expect(result.isError).toBeUndefined();
 		expect(body).toMatchObject({ total: 1, limit: 10, tasks: [{ line: 1 }] });
+	});
+
+	test("takes path and heading arrays whole, commas included", async () => {
+		const inFolder = taskAt(0, {
+			taskLocation: {
+				path: "Work, Home/Plan.md",
+				lineNumber: 0,
+				precedingHeader: "Next, maybe",
+			},
+		});
+		const elsewhere = taskAt(1, { status: { ...TODO_STATUS }, tags: ["#someday"] });
+		const { host } = setUp([inFolder, elsewhere]);
+
+		const byPath = await callTool(host, LIST_TASKS_TOOL, {
+			path: ["Archive/", "Work, Home/"],
+			heading: ["Done", "Next, maybe"],
+		});
+		const byExclusion = await callTool(host, LIST_TASKS_TOOL, {
+			open: true,
+			excludeTag: ["someday"],
+			excludePath: ["Archive/"],
+		});
+
+		expect(byPath.body).toMatchObject({ total: 1, tasks: [{ path: "Work, Home/Plan.md" }] });
+		expect(byExclusion.body).toMatchObject({ total: 1, tasks: [{ line: 1 }] });
 	});
 
 	test("answers compact JSON", async () => {

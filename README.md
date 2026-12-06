@@ -83,14 +83,22 @@ the **Tasks** tag.
 curl -k -H "$AUTH" "$API/tasks/?status=todo&dueBefore=2026-12-31&sort=due,-priority&limit=20"
 ```
 
-All filters combine with AND. A comma-separated filter matches any of its values, except
-`hasDate`, which needs every date it lists.
+All filters combine with AND. A filter with several values matches any of them, except
+`hasDate` and `noDate`, which apply to every date they list, and the `exclude…` filters, which
+leave out a task matching any value. Paths and headings can contain commas, so instead of
+comma-separating them, repeat the parameter: `?path=Work/&path=Home/`.
 
 | Parameter | Meaning |
 |---|---|
 | `status` | Status types (`todo`, `in_progress`, `done`, `cancelled`), names or symbols, comma-separated |
-| `path` | Vault path prefix, e.g. `Work/` |
+| `excludeStatus` | Statuses to leave out, as `status` takes them |
+| `open` | `true`: only tasks not done or cancelled; `false`: only done or cancelled tasks |
+| `path` | Vault path prefix, e.g. `Work/`; repeat for several |
+| `excludePath` | Vault path prefix to leave out; repeat for several |
 | `tag` | Tags, with or without `#`, comma-separated |
+| `excludeTag` | Tags to leave out, with the tags nested under them, comma-separated |
+| `heading` | Heading the task sits under, matched exactly but ignoring case; repeat for several |
+| `recurring` | `true`: only recurring tasks; `false`: only tasks without a recurrence |
 | `text` | Case-insensitive text in the description |
 | `priority` | `highest`, `high`, `medium`, `none`, `low`, `lowest`, comma-separated |
 | `dueBefore`, `dueAfter`, `dueOn` | Due date range, `YYYY-MM-DD`; before and after are exclusive |
@@ -98,6 +106,7 @@ All filters combine with AND. A comma-separated filter matches any of its values
 | `startBefore`, `startAfter`, `startOn` | Start date range |
 | `overdue` | `true`: only open tasks due before today |
 | `hasDate` | Dates every task must have: `due`, `scheduled`, `start`, comma-separated |
+| `noDate` | Dates no task may have, as `hasDate` takes them; a date in both answers `400` |
 | `respectGlobalQuery` | Apply the path exclusions of the Tasks global query (default `true`) |
 | `sort` | `due`, `scheduled`, `start`, `priority`, `path`; prefix `-` for descending |
 | `fields` | Task fields to return, comma-separated, e.g. `description,status,dates`; `id` is always returned |

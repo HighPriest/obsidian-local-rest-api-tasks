@@ -31,8 +31,32 @@ const listTasksInputSchema = {
 		.describe(
 			"Status types (todo, in_progress, done, cancelled), names or symbols; any matches.",
 		),
-	path: z.string().optional().describe('Vault path prefix, e.g. "Work/".'),
+	excludeStatus: z
+		.array(z.string())
+		.optional()
+		.describe("Statuses to leave out, given as status is."),
+	open: z
+		.boolean()
+		.optional()
+		.describe("true: only tasks not done or cancelled; false: only done or cancelled tasks."),
+	path: z
+		.union([z.string(), z.array(z.string())])
+		.optional()
+		.describe('Vault path prefix, or several, e.g. ["Work/", "Home/"]; any matches.'),
+	excludePath: z.array(z.string()).optional().describe("Vault path prefixes to leave out."),
 	tag: z.array(z.string()).optional().describe("Tags, with or without #; any matches."),
+	excludeTag: z
+		.array(z.string())
+		.optional()
+		.describe("Tags to leave out, with the tags nested under them."),
+	heading: z
+		.array(z.string())
+		.optional()
+		.describe("Headings the task sits under, matched exactly but ignoring case; any matches."),
+	recurring: z
+		.boolean()
+		.optional()
+		.describe("true: only recurring tasks; false: only tasks without a recurrence."),
 	text: z.string().optional().describe("Case-insensitive text in the description."),
 	priority: z.array(z.enum(TASK_PRIORITIES)).optional().describe("Priorities; any matches."),
 	dueBefore: optionalDate("Due strictly before this date"),
@@ -46,6 +70,7 @@ const listTasksInputSchema = {
 	startOn: optionalDate("Starting on this date"),
 	overdue: z.boolean().optional().describe("true: only open tasks due before today."),
 	hasDate: z.array(z.enum(FILTER_DATE_FIELDS)).optional().describe("Dates every task must have."),
+	noDate: z.array(z.enum(FILTER_DATE_FIELDS)).optional().describe("Dates no task may have."),
 	respectGlobalQuery: z
 		.boolean()
 		.optional()

@@ -5,42 +5,59 @@ const CLOSED_STATUS_TYPES = new Set(["DONE", "CANCELLED", "NON_TASK"]);
 
 export function matchesTaskQuery(task: TaskDto, query: TaskQuery, today: string): boolean {
 	return (
-		matchesStatus(task, query.statuses) &&
-		(query.pathPrefix === undefined || task.path.startsWith(query.pathPrefix)) &&
-		matchesTags(task, query.tags) &&
+		passesListFilter(query.statuses, query.excludedStatuses, (status) =>
+			hasStatus(task, status),
+		) &&
+		passesListFilter(query.pathPrefixes, query.excludedPathPrefixes, (prefix) =>
+			task.path.startsWith(prefix),
+		) &&
+		passesListFilter(query.tags, query.excludedTags, (tag) => hasTag(task, tag)) &&
+		passesListFilter(query.headings, [], (heading) => hasHeading(task, heading)) &&
+		passesListFilter(query.priorities, [], (priority) => task.priority === priority) &&
+		passesFlag(query.open, isOpen(task)) &&
+		passesFlag(query.recurring, task.recurrence !== null) &&
+		passesFlag(query.overdue, isOverdue(task, today)) &&
 		matchesText(task, query.text) &&
-		(query.priorities.length === 0 || query.priorities.includes(task.priority)) &&
 		query.dateRanges.every((range) => matchesDateRange(task, range)) &&
-		(query.overdue === undefined || isOverdue(task, today) === query.overdue) &&
-		query.requiredDates.every((field) => task.dates[field] !== null)
+		query.requiredDates.every((field) => task.dates[field] !== null) &&
+		query.absentDates.every((field) => task.dates[field] === null)
 	);
 }
 
-function matchesStatus(task: TaskDto, statuses: string[]): boolean {
-	if (statuses.length === 0) return true;
-	const { symbol, type, name } = task.status;
-	return statuses.some((status) => {
-		const normalized = status.trim().toLowerCase();
-		return (
-			status === symbol ||
-			normalized === type.toLowerCase() ||
-			normalized === name.toLowerCase()
-		);
-	});
+/** True when the task matches one of `included` (or `included` is empty) and none of `excluded`. */
+function passesListFilter<Value>(
+	included: Value[],
+	excluded: Value[],
+	matches: (value: Value) => boolean,
+): boolean {
+	return (included.length === 0 || included.some(matches)) && !excluded.some(matches);
 }
 
-function matchesTags(task: TaskDto, tags: string[]): boolean {
-	if (tags.length === 0) return true;
-	const taskTags = task.tags.map(normalizeTag);
-	return tags
+function passesFlag(wanted: boolean | undefined, actual: boolean): boolean {
+	return wanted === undefined || wanted === actual;
+}
+
+function hasStatus(task: TaskDto, status: string): boolean {
+	const { symbol, type, name } = task.status;
+	const normalized = status.trim().toLowerCase();
+	return (
+		status === symbol || normalized === type.toLowerCase() || normalized === name.toLowerCase()
+	);
+}
+
+function hasTag(task: TaskDto, tag: string): boolean {
+	const wanted = normalizeTag(tag);
+	return task.tags
 		.map(normalizeTag)
-		.some((tag) =>
-			taskTags.some((taskTag) => taskTag === tag || taskTag.startsWith(`${tag}/`)),
-		);
+		.some((taskTag) => taskTag === wanted || taskTag.startsWith(`${wanted}/`));
 }
 
 function normalizeTag(tag: string): string {
 	return (tag.startsWith("#") ? tag : `#${tag}`).toLowerCase();
+}
+
+function hasHeading(task: TaskDto, heading: string): boolean {
+	return task.heading?.toLowerCase() === heading.toLowerCase();
 }
 
 function matchesText(task: TaskDto, text: string | undefined): boolean {
@@ -57,7 +74,11 @@ function matchesDateRange(task: TaskDto, range: DateRange): boolean {
 	);
 }
 
+function isOpen(task: TaskDto): boolean {
+	return !CLOSED_STATUS_TYPES.has(task.status.type);
+}
+
 function isOverdue(task: TaskDto, today: string): boolean {
 	const due = task.dates.due;
-	return due !== null && due < today && !CLOSED_STATUS_TYPES.has(task.status.type);
+	return due !== null && due < today && isOpen(task);
 }

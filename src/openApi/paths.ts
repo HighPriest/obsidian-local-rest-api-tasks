@@ -41,6 +41,17 @@ function commaListParameter(name: string, description: string, items?: unknown[]
 	return queryParameter(name, `${description} Comma-separated.${itemNote}`, { type: "string" });
 }
 
+function repeatableParameter(name: string, description: string): OpenApiObject {
+	return {
+		...queryParameter(name, `${description} Repeat the parameter for several.`, {
+			type: "array",
+			items: { type: "string", minLength: 1 },
+		}),
+		style: "form",
+		explode: true,
+	};
+}
+
 function dateParameters(field: string, verb: string): OpenApiObject[] {
 	const date = { type: "string", format: "date" };
 	return [
@@ -63,8 +74,25 @@ const listParameters: OpenApiObject[] = [
 		"status",
 		"Status types (todo, in_progress, done, cancelled), names or symbols; any matches.",
 	),
-	queryParameter("path", 'Vault path prefix, e.g. "Work/".', { type: "string" }),
+	commaListParameter("excludeStatus", "Statuses to leave out, given as `status` is."),
+	queryParameter(
+		"open",
+		"`true`: only tasks not done or cancelled. `false`: only done or cancelled tasks.",
+		BOOLEAN_FLAG,
+	),
+	repeatableParameter("path", 'Vault path prefix, e.g. "Work/"; any matches.'),
+	repeatableParameter("excludePath", "Vault path prefix to leave out."),
 	commaListParameter("tag", "Tags, with or without #; any matches."),
+	commaListParameter("excludeTag", "Tags to leave out, with the tags nested under them."),
+	repeatableParameter(
+		"heading",
+		"Heading the task sits under, matched exactly but ignoring case; any matches.",
+	),
+	queryParameter(
+		"recurring",
+		"`true`: only recurring tasks. `false`: only tasks without a recurrence.",
+		BOOLEAN_FLAG,
+	),
 	queryParameter("text", "Case-insensitive text in the description.", { type: "string" }),
 	commaListParameter("priority", "Priorities; any matches.", [...TASK_PRIORITIES]),
 	...dateParameters("due", "Due"),
@@ -72,6 +100,7 @@ const listParameters: OpenApiObject[] = [
 	...dateParameters("start", "Starting"),
 	queryParameter("overdue", "`true`: only open tasks due before today.", BOOLEAN_FLAG),
 	commaListParameter("hasDate", "Dates every task must have.", [...FILTER_DATE_FIELDS]),
+	commaListParameter("noDate", "Dates no task may have.", [...FILTER_DATE_FIELDS]),
 	queryParameter("respectGlobalQuery", "Apply the path exclusions of the Tasks global query.", {
 		...BOOLEAN_FLAG,
 		default: "true",

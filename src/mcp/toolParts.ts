@@ -9,11 +9,11 @@ export const TASK_ID_DESCRIPTION =
 
 export const taskIdArgument = z.string().describe("A task id from task_list, or a Tasks 🆔 value.");
 
-export function toQueryParams(args: Record<string, unknown>): Record<string, string> {
-	const params: Record<string, string> = {};
+export function toQueryParams(args: Record<string, unknown>): Record<string, string | string[]> {
+	const params: Record<string, string | string[]> = {};
 	for (const [name, value] of Object.entries(args)) {
 		if (value === undefined) continue;
-		params[name] = Array.isArray(value) ? value.join(",") : String(value);
+		params[name] = Array.isArray(value) ? value.map(String) : String(value);
 	}
 	return params;
 }
