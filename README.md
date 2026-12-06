@@ -67,6 +67,7 @@ export AUTH="Authorization: Bearer <your API key>"
 | GET | `/tasks/` | List tasks, filtered, sorted and paged |
 | POST | `/tasks/` | Create a task (`201`) |
 | GET | `/tasks/statuses/` | List the statuses configured in Tasks |
+| GET | `/tasks/summary/` | Count the tasks matching the list filters, optionally grouped |
 | GET | `/tasks/{id}/` | Get a task with its parent and child tasks and its dependencies |
 | PATCH | `/tasks/{id}/` | Change a task's fields |
 | DELETE | `/tasks/{id}/` | Delete a task's line |
@@ -149,6 +150,29 @@ The response is `{ total, offset, limit, nextOffset, truncated, tasks, ignoredGl
 }
 ```
 
+### Summary
+
+`/tasks/summary/` takes the list filters, without `sort`, `limit`, `offset` and `fields`, and
+counts the matching tasks: `total`, `open` (not done or cancelled), and the open tasks
+`overdue` and `dueToday`. With `groupBy` (`status`, `priority`, `path`, `folder`, `tag` or
+`heading`) it also counts them per group, largest group first. A task with several tags counts
+under each; tasks without a tag or heading count under `null`. Status groups are keyed by
+status name and carry the status `type` and `symbol`. A folder is the note's folder with a
+trailing `/`, and `/` for the vault root.
+
+```sh
+curl -k -H "$AUTH" "$API/tasks/summary/?open=true&groupBy=folder"
+```
+
+```json
+{
+  "total": 42, "open": 42, "overdue": 3, "dueToday": 2,
+  "groups": [{ "key": "Work/", "count": 30 }, { "key": "/", "count": 12 }],
+  "truncated": false,
+  "ignoredGlobalQuery": []
+}
+```
+
 ### Get, statuses and note tasks
 
 A single task also lists `parentTask`, `childTasks`, `blockedBy` (the tasks it waits on, done
@@ -227,6 +251,7 @@ strings.
 | Tool | Does | Hints |
 |---|---|---|
 | `task_list` | List tasks with filters, sorting and paging | read-only |
+| `task_summary` | Count the tasks matching the list filters, optionally grouped | read-only |
 | `task_get` | Get a task with its parent and child tasks and its dependencies | read-only |
 | `task_status_list` | List the configured statuses | read-only |
 | `task_create` | Create a task | write |
@@ -241,7 +266,8 @@ Results are compact JSON, kept small enough for MCP clients:
 - A result stays under 40,000 characters (about 10k tokens). A `task_list` page that would be
   longer returns the whole tasks that fit, with `truncated: true` and `nextOffset` at the first
   task left out. `task_get` drops tasks from the end of `childTasks`, `blockedBy` and `blocking` instead,
-  and also sets `truncated`.
+  and also sets `truncated`. `task_summary` drops its smallest groups.
+- To count tasks, call `task_summary` rather than paging through `task_list`.
 
 A failed call returns an `isError` result whose text says what went wrong.
 

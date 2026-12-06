@@ -24,6 +24,12 @@ function nullable(schema: OpenApiObject): OpenApiObject {
 	return { anyOf: [schema, { type: "null" }] };
 }
 
+const ignoredGlobalQuery: OpenApiObject = {
+	type: "array",
+	items: { type: "string" },
+	description: "Lines of the Tasks global query this extension could not apply.",
+};
+
 const DATE_DESCRIPTIONS: Record<TaskDateField, string> = {
 	due: "📅 due date.",
 	scheduled: "⏳ scheduled date.",
@@ -216,11 +222,31 @@ const schemas: Record<string, OpenApiObject> = {
 			description: "Always false here; MCP's task_list may cut a page to fit one result.",
 		},
 		tasks: { type: "array", items: schemaRef("ListedTask") },
-		ignoredGlobalQuery: {
+		ignoredGlobalQuery,
+	}),
+	TaskSummary: objectOf({
+		total: { type: "integer", description: "Tasks matching the filters." },
+		open: { type: "integer", description: "Of those, the tasks not done or cancelled." },
+		overdue: { type: "integer", description: "Open tasks due before today." },
+		dueToday: { type: "integer", description: "Open tasks due today." },
+		groups: {
 			type: "array",
-			items: { type: "string" },
-			description: "Lines of the Tasks global query this extension could not apply.",
+			description: "By count, largest first, then by key; empty without `groupBy`.",
+			items: objectOf(
+				{
+					key: { type: ["string", "null"] },
+					type: { type: "string", description: "The status type, in status groups." },
+					symbol: { type: "string", description: "The status symbol, in status groups." },
+					count: { type: "integer" },
+				},
+				["key", "count"],
+			),
 		},
+		truncated: {
+			type: "boolean",
+			description: "Always false here; MCP's task_summary may drop the smallest groups.",
+		},
+		ignoredGlobalQuery,
 	}),
 	NoteTasks: objectOf({
 		path: { type: "string" },

@@ -1,8 +1,7 @@
-import { indexDependencies } from "../taskDependencies";
 import type { TaskDto } from "../taskDto";
 import { compareTasks } from "./compareTasks";
-import { type GlobalQueryFilter, isExcludedByGlobalQuery } from "./globalQuery";
-import { matchesTaskQuery } from "./matchTask";
+import { filterTasks } from "./filterTasks";
+import type { GlobalQueryFilter } from "./globalQuery";
 import type { TaskQuery } from "./parseTaskQuery";
 import { type PartialTaskDto, pickTaskFields } from "./pickTaskFields";
 
@@ -22,11 +21,7 @@ export function selectTasks(
 	globalQuery: GlobalQueryFilter,
 	today: string,
 ): TaskSelection {
-	const matchContext = { today, dependencies: indexDependencies(tasks) };
-	const matching = tasks
-		.filter((task) => !isExcludedByGlobalQuery(task, globalQuery))
-		.filter((task) => matchesTaskQuery(task, query, matchContext))
-		.sort(compareTasks(query.sort));
+	const matching = filterTasks(tasks, query, globalQuery, today).sort(compareTasks(query.sort));
 	const page = matching.slice(query.offset, query.offset + query.limit);
 	const pageEnd = query.offset + page.length;
 	return {

@@ -1,5 +1,5 @@
 import { TaskApiError } from "../taskApiError";
-import { parseNoteTasksFields, parseTaskQuery } from "./parseTaskQuery";
+import { parseNoteTasksFields, parseTaskQuery, parseTaskSummaryQuery } from "./parseTaskQuery";
 
 const TODAY = "2026-12-05";
 
@@ -200,6 +200,39 @@ describe("parseNoteTasksFields", () => {
 
 	test("rejects an unknown field with a 400 invalid_query error", () => {
 		expect(() => parseNoteTasksFields({ fields: "colour" })).toThrow(
+			expect.objectContaining({ errorCode: 40030 }),
+		);
+	});
+});
+
+describe("parseTaskSummaryQuery", () => {
+	test("parses the list filters and groupBy", () => {
+		const { filter, groupBy } = parseTaskSummaryQuery(
+			{ status: "todo", dueBefore: "tomorrow", groupBy: "tag" },
+			TODAY,
+		);
+
+		expect(groupBy).toBe("tag");
+		expect(filter).toMatchObject({
+			statuses: ["todo"],
+			dateRanges: [{ field: "due", before: "2026-12-06" }],
+			respectGlobalQuery: true,
+		});
+	});
+
+	test("leaves groupBy out when none is given", () => {
+		expect(parseTaskSummaryQuery({}, TODAY).groupBy).toBeUndefined();
+	});
+
+	test.each([
+		["sort", { sort: "due" }],
+		["limit", { limit: "10" }],
+		["offset", { offset: "10" }],
+		["fields", { fields: "line" }],
+		["an unknown groupBy", { groupBy: "colour" }],
+		["a date both required and ruled out", { hasDate: "due", noDate: "due" }],
+	])("rejects %s with a 400 invalid_query error", (_description, params) => {
+		expect(() => parseTaskSummaryQuery(params, TODAY)).toThrow(
 			expect.objectContaining({ errorCode: 40030 }),
 		);
 	});

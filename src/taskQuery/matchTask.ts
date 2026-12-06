@@ -1,37 +1,37 @@
 import type { DependencyIndex } from "../taskDependencies";
-import { isOpenTask, type TaskDto } from "../taskDto";
+import { isOpenTask, isOverdueTask, type TaskDto } from "../taskDto";
 import { happensDates } from "./happensDates";
-import type { DateRange, TaskQuery } from "./parseTaskQuery";
+import type { DateRange, TaskFilter } from "./parseTaskQuery";
 
 export interface MatchContext {
 	today: string;
 	dependencies: DependencyIndex;
 }
 
-export function matchesTaskQuery(
+export function matchesTaskFilter(
 	task: TaskDto,
-	query: TaskQuery,
+	filter: TaskFilter,
 	{ today, dependencies }: MatchContext,
 ): boolean {
 	return (
-		passesListFilter(query.statuses, query.excludedStatuses, (status) =>
+		passesListFilter(filter.statuses, filter.excludedStatuses, (status) =>
 			hasStatus(task, status),
 		) &&
-		passesListFilter(query.pathPrefixes, query.excludedPathPrefixes, (prefix) =>
+		passesListFilter(filter.pathPrefixes, filter.excludedPathPrefixes, (prefix) =>
 			task.path.startsWith(prefix),
 		) &&
-		passesListFilter(query.tags, query.excludedTags, (tag) => hasTag(task, tag)) &&
-		passesListFilter(query.headings, [], (heading) => hasHeading(task, heading)) &&
-		passesListFilter(query.priorities, [], (priority) => task.priority === priority) &&
-		passesFlag(query.open, isOpenTask(task)) &&
-		passesFlag(query.recurring, task.recurrence !== null) &&
-		passesFlag(query.blocked, dependencies.isBlocked(task)) &&
-		passesFlag(query.blocking, dependencies.isBlocking(task)) &&
-		passesFlag(query.overdue, isOverdue(task, today)) &&
-		matchesText(task, query.text) &&
-		query.dateRanges.every((range) => matchesDateRange(task, range)) &&
-		query.requiredDates.every((field) => task.dates[field] !== null) &&
-		query.absentDates.every((field) => task.dates[field] === null)
+		passesListFilter(filter.tags, filter.excludedTags, (tag) => hasTag(task, tag)) &&
+		passesListFilter(filter.headings, [], (heading) => hasHeading(task, heading)) &&
+		passesListFilter(filter.priorities, [], (priority) => task.priority === priority) &&
+		passesFlag(filter.open, isOpenTask(task)) &&
+		passesFlag(filter.recurring, task.recurrence !== null) &&
+		passesFlag(filter.blocked, dependencies.isBlocked(task)) &&
+		passesFlag(filter.blocking, dependencies.isBlocking(task)) &&
+		passesFlag(filter.overdue, isOverdueTask(task, today)) &&
+		matchesText(task, filter.text) &&
+		filter.dateRanges.every((range) => matchesDateRange(task, range)) &&
+		filter.requiredDates.every((field) => task.dates[field] !== null) &&
+		filter.absentDates.every((field) => task.dates[field] === null)
 	);
 }
 
@@ -86,9 +86,4 @@ function isInRange(date: string, range: DateRange): boolean {
 		(range.after === undefined || date > range.after) &&
 		(range.on === undefined || date === range.on)
 	);
-}
-
-function isOverdue(task: TaskDto, today: string): boolean {
-	const due = task.dates.due;
-	return due !== null && due < today && isOpenTask(task);
 }

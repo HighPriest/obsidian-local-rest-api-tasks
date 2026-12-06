@@ -17,6 +17,7 @@ import {
 	RANGE_DATE_FIELDS,
 	type RangeDateField,
 } from "./dateRangeParams";
+import { GROUP_BY_FIELDS, type GroupByField } from "./summarizeTasks";
 
 export const SORT_FIELDS = [
 	...TASK_DATE_FIELDS,
@@ -44,7 +45,7 @@ export interface SortKey {
 	descending: boolean;
 }
 
-export interface TaskQuery {
+export interface TaskFilter {
 	statuses: string[];
 	excludedStatuses: string[];
 	open?: boolean;
@@ -63,6 +64,9 @@ export interface TaskQuery {
 	requiredDates: TaskDateField[];
 	absentDates: TaskDateField[];
 	respectGlobalQuery: boolean;
+}
+
+export interface TaskQuery extends TaskFilter {
 	sort: SortKey[];
 	fields: TaskField[];
 	limit: number;
@@ -99,26 +103,30 @@ const dateRangeShape = Object.fromEntries(
 	DATE_RANGE_PARAMS.map(({ name }) => [name, dateExpression.optional()]),
 ) as Record<DateRangeParamName, z.ZodOptional<typeof dateExpression>>;
 
+const taskFilterParamsShape = {
+	status: commaList(z.string()).optional(),
+	excludeStatus: commaList(z.string()).optional(),
+	open: booleanFlag.optional(),
+	path: wholeValueList.optional(),
+	excludePath: wholeValueList.optional(),
+	tag: trimmedCommaList.optional(),
+	excludeTag: trimmedCommaList.optional(),
+	heading: wholeValueList.optional(),
+	recurring: booleanFlag.optional(),
+	blocked: booleanFlag.optional(),
+	blocking: booleanFlag.optional(),
+	text: z.string().min(1).optional(),
+	priority: commaList(z.enum(TASK_PRIORITIES)).optional(),
+	...dateRangeShape,
+	overdue: booleanFlag.optional(),
+	hasDate: commaList(z.enum(TASK_DATE_FIELDS)).optional(),
+	noDate: commaList(z.enum(TASK_DATE_FIELDS)).optional(),
+	respectGlobalQuery: booleanFlag.default("true"),
+};
+
 export const taskQueryParamsSchema = z
 	.object({
-		status: commaList(z.string()).optional(),
-		excludeStatus: commaList(z.string()).optional(),
-		open: booleanFlag.optional(),
-		path: wholeValueList.optional(),
-		excludePath: wholeValueList.optional(),
-		tag: trimmedCommaList.optional(),
-		excludeTag: trimmedCommaList.optional(),
-		heading: wholeValueList.optional(),
-		recurring: booleanFlag.optional(),
-		blocked: booleanFlag.optional(),
-		blocking: booleanFlag.optional(),
-		text: z.string().min(1).optional(),
-		priority: commaList(z.enum(TASK_PRIORITIES)).optional(),
-		...dateRangeShape,
-		overdue: booleanFlag.optional(),
-		hasDate: commaList(z.enum(TASK_DATE_FIELDS)).optional(),
-		noDate: commaList(z.enum(TASK_DATE_FIELDS)).optional(),
-		respectGlobalQuery: booleanFlag.default("true"),
+		...taskFilterParamsShape,
 		sort: commaList(sortKey).optional(),
 		fields: taskFieldList.optional(),
 		limit: z.coerce.number().int().min(1).max(MAX_LIMIT).default(DEFAULT_LIMIT),
@@ -126,9 +134,13 @@ export const taskQueryParamsSchema = z
 	})
 	.strict();
 
-type TaskQueryParams = z.output<typeof taskQueryParamsSchema>;
+export const taskSummaryParamsSchema = z
+	.object({ ...taskFilterParamsShape, groupBy: z.enum(GROUP_BY_FIELDS).optional() })
+	.strict();
 
-const consistentTaskQueryParams = taskQueryParamsSchema.superRefine((params, context) => {
+type TaskFilterParams = z.output<z.ZodObject<typeof taskFilterParamsShape>>;
+
+function rejectConflictingDates(params: TaskFilterParams, context: z.RefinementCtx): void {
 	const conflicting = params.noDate?.filter((field) => params.hasDate?.includes(field)) ?? [];
 	if (conflicting.length === 0) return;
 	context.addIssue({
@@ -136,22 +148,42 @@ const consistentTaskQueryParams = taskQueryParamsSchema.superRefine((params, con
 		path: ["noDate"],
 		message: `rules out ${conflicting.join(", ")}, which hasDate requires`,
 	});
-});
+}
 
 export const noteTasksParamsSchema = z.object({ fields: taskFieldList.optional() });
 
 export function parseTaskQuery(params: unknown, today: string): TaskQuery {
-	return toTaskQuery(
-		parseOrThrow(consistentTaskQueryParams, params, TaskErrorCode.InvalidQuery),
-		today,
+	const parsed = parseOrThrow(
+		taskQueryParamsSchema.superRefine(rejectConflictingDates),
+		params,
+		TaskErrorCode.InvalidQuery,
 	);
+	return {
+		...toTaskFilter(parsed, today),
+		sort: parsed.sort ?? [],
+		fields: parsed.fields ?? [],
+		limit: parsed.limit,
+		offset: parsed.offset,
+	};
+}
+
+export function parseTaskSummaryQuery(
+	params: unknown,
+	today: string,
+): { filter: TaskFilter; groupBy?: GroupByField } {
+	const parsed = parseOrThrow(
+		taskSummaryParamsSchema.superRefine(rejectConflictingDates),
+		params,
+		TaskErrorCode.InvalidQuery,
+	);
+	return { filter: toTaskFilter(parsed, today), groupBy: parsed.groupBy };
 }
 
 export function parseNoteTasksFields(params: unknown): TaskField[] {
 	return parseOrThrow(noteTasksParamsSchema, params, TaskErrorCode.InvalidQuery).fields ?? [];
 }
 
-function toTaskQuery(params: TaskQueryParams, today: string): TaskQuery {
+function toTaskFilter(params: TaskFilterParams, today: string): TaskFilter {
 	return {
 		statuses: params.status ?? [],
 		excludedStatuses: params.excludeStatus ?? [],
@@ -171,14 +203,10 @@ function toTaskQuery(params: TaskQueryParams, today: string): TaskQuery {
 		requiredDates: params.hasDate ?? [],
 		absentDates: params.noDate ?? [],
 		respectGlobalQuery: params.respectGlobalQuery,
-		sort: params.sort ?? [],
-		fields: params.fields ?? [],
-		limit: params.limit,
-		offset: params.offset,
 	};
 }
 
-function toDateRanges(params: TaskQueryParams, today: string): DateRange[] {
+function toDateRanges(params: TaskFilterParams, today: string): DateRange[] {
 	const resolve = (date: string | undefined) => date && resolveDate(date, today);
 	return RANGE_DATE_FIELDS.map((field) => ({
 		field,

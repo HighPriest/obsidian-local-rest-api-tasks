@@ -3,13 +3,14 @@ import type { OpenApiObject } from "obsidian-local-rest-api";
 import {
 	NOTE_TASKS_SUBRESOURCE,
 	STATUSES_PATH,
+	SUMMARY_PATH,
 	TASK_PATH,
 	TASKS_PATH,
 	TOGGLE_TASK_PATH,
 } from "../routes";
 import { TASK_DATE_FIELDS, TASK_FIELDS, TASK_PRIORITIES } from "../taskDto";
 import { DATE_EXPRESSION_FORMS } from "../inputValidation";
-import { DATE_RANGE_PARAMS, SORT_FIELDS } from "../taskQuery";
+import { DATE_RANGE_PARAMS, GROUP_BY_FIELDS, SORT_FIELDS } from "../taskQuery";
 import { schemaRef, TASK_ID_PARAMETER, TASKS_UNAVAILABLE_RESPONSE } from "./components";
 
 export const TASKS_TAG = "Tasks";
@@ -61,7 +62,7 @@ const fieldsParameter = commaListParameter(
 	[...TASK_FIELDS],
 );
 
-const listParameters: OpenApiObject[] = [
+const filterParameters: OpenApiObject[] = [
 	commaListParameter(
 		"status",
 		"Status types (todo, in_progress, done, cancelled), names or symbols; any matches.",
@@ -109,6 +110,10 @@ const listParameters: OpenApiObject[] = [
 		...BOOLEAN_FLAG,
 		default: "true",
 	}),
+];
+
+const listParameters: OpenApiObject[] = [
+	...filterParameters,
 	commaListParameter("sort", `Sort keys; prefix "-" for descending.`, [...SORT_FIELDS]),
 	fieldsParameter,
 	queryParameter("limit", "Page size. Follow `nextOffset` for the next page.", {
@@ -119,6 +124,8 @@ const listParameters: OpenApiObject[] = [
 	}),
 	queryParameter("offset", "Tasks to skip.", { type: "integer", minimum: 0, default: 0 }),
 ];
+
+const invalidQuery = failure("`40030`: a query parameter is unknown or invalid.");
 
 const invalidTaskId = failure("`40031`: the id is neither a task id nor a Tasks 🆔 value.");
 const taskNotFound = failure("`40430`: the note does not exist. `40431`: no such task.");
@@ -151,7 +158,7 @@ export const TASKS_PATHS: Record<string, OpenApiObject> = {
 			parameters: listParameters,
 			responses: {
 				"200": success("The matching tasks.", "TaskList"),
-				"400": failure("`40030`: a query parameter is unknown or invalid."),
+				"400": invalidQuery,
 				"503": tasksUnavailable,
 			},
 		},
@@ -180,6 +187,27 @@ export const TASKS_PATHS: Record<string, OpenApiObject> = {
 			summary: "List the statuses configured in the Tasks plugin.",
 			responses: {
 				"200": success("Core statuses first, then custom ones.", "TaskStatusList"),
+				"503": tasksUnavailable,
+			},
+		},
+	},
+	[SUMMARY_PATH]: {
+		get: {
+			tags: [TASKS_TAG],
+			summary: "Count the tasks matching the list filters, optionally grouped.",
+			parameters: [
+				...filterParameters,
+				queryParameter(
+					"groupBy",
+					"Count the tasks per value of this field, largest group first. A task with " +
+						"several tags counts under each; tasks without a tag or heading count " +
+						"under `null`.",
+					{ type: "string", enum: [...GROUP_BY_FIELDS] },
+				),
+			],
+			responses: {
+				"200": success("The counts.", "TaskSummary"),
+				"400": invalidQuery,
 				"503": tasksUnavailable,
 			},
 		},

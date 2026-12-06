@@ -1,8 +1,8 @@
 import type { TaskDetailDto } from "../readTasks";
 import { toTaskDto } from "../taskDto";
-import type { TaskSelection } from "../taskQuery";
+import type { TaskSelection, TaskSummary } from "../taskQuery";
 import { makeTask } from "../testing/fakeTasksPlugin";
-import { fitDetailToBudget, fitSelectionToBudget } from "./fitToBudget";
+import { fitDetailToBudget, fitSelectionToBudget, fitSummaryToBudget } from "./fitToBudget";
 import { toToolText } from "./toolParts";
 
 function taskAt(lineNumber: number) {
@@ -99,5 +99,37 @@ describe("fitDetailToBudget", () => {
 		const fitted = fitDetailToBudget(detailWithChildren(3), 10);
 
 		expect(fitted).toMatchObject({ childTasks: [], truncated: true });
+	});
+});
+
+describe("fitSummaryToBudget", () => {
+	const summaryOf = (groupCount: number): TaskSummary => ({
+		total: groupCount,
+		open: groupCount,
+		overdue: 0,
+		dueToday: 0,
+		groups: Array.from({ length: groupCount }, (_, index) => ({
+			key: `Folder ${index}/`,
+			count: groupCount - index,
+		})),
+		truncated: false,
+		ignoredGlobalQuery: [],
+	});
+
+	test("returns a summary that fits unchanged", () => {
+		const summary = summaryOf(3);
+
+		expect(fitSummaryToBudget(summary, 100_000)).toBe(summary);
+	});
+
+	test("keeps the largest groups that fit", () => {
+		const summary = summaryOf(500);
+		const budget = toToolText(summaryOf(50)).length;
+
+		const fitted = fitSummaryToBudget(summary, budget);
+
+		expect(toToolText(fitted).length).toBeLessThanOrEqual(budget);
+		expect(fitted.groups).toEqual(summary.groups.slice(0, fitted.groups.length));
+		expect(fitted).toMatchObject({ total: 500, truncated: true });
 	});
 });

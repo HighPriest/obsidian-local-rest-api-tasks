@@ -8,14 +8,18 @@ import {
 import { type DependencyLinks, linkDependencies } from "./taskDependencies";
 import { type TaskDto, toTaskDto } from "./taskDto";
 import {
+	filterTasks,
 	NO_GLOBAL_QUERY,
 	parseGlobalQuery,
 	parseNoteTasksFields,
 	parseTaskQuery,
+	parseTaskSummaryQuery,
 	type PartialTaskDto,
 	pickTaskFields,
 	selectTasks,
+	summarizeTasks,
 	type TaskSelection,
+	type TaskSummary,
 } from "./taskQuery";
 import { type ConfiguredStatus, isTasksPluginTask, type TasksPluginTask } from "./tasksSource";
 
@@ -37,11 +41,26 @@ export async function listTasks(
 	const query = parseTaskQuery(params, context.today());
 	ensureTasksReady(context.tasksSource);
 
-	const globalQuery = query.respectGlobalQuery
-		? parseGlobalQuery(await context.tasksSource.globalQuery())
-		: NO_GLOBAL_QUERY;
+	const globalQuery = await loadGlobalQuery(context, query.respectGlobalQuery);
 	const tasks = context.tasksSource.tasks().map(toTaskDto);
 	return selectTasks(tasks, query, globalQuery, context.today());
+}
+
+export async function summarizeTaskList(
+	context: ExtensionContext,
+	params: unknown,
+): Promise<TaskSummary> {
+	const { filter, groupBy } = parseTaskSummaryQuery(params, context.today());
+	ensureTasksReady(context.tasksSource);
+
+	const globalQuery = await loadGlobalQuery(context, filter.respectGlobalQuery);
+	const tasks = context.tasksSource.tasks().map(toTaskDto);
+	const matching = filterTasks(tasks, filter, globalQuery, context.today());
+	return {
+		...summarizeTasks(matching, groupBy, context.today()),
+		truncated: false,
+		ignoredGlobalQuery: globalQuery.ignoredLines,
+	};
 }
 
 export function getTask(context: ExtensionContext, key: string): TaskDetailDto {
@@ -72,6 +91,12 @@ export function listNoteTasks(
 		.sort((first, second) => first.line - second.line)
 		.map((task) => pickTaskFields(task, fields));
 	return { path, tasks };
+}
+
+async function loadGlobalQuery(context: ExtensionContext, respectGlobalQuery: boolean) {
+	return respectGlobalQuery
+		? parseGlobalQuery(await context.tasksSource.globalQuery())
+		: NO_GLOBAL_QUERY;
 }
 
 function toTaskDetailDto(task: TasksPluginTask, allTasks: TaskDto[]): TaskDetailDto {

@@ -1,7 +1,7 @@
 import { indexDependencies } from "../taskDependencies";
 import { toTaskDto, type TaskDto } from "../taskDto";
 import { fakeDate, makeTask } from "../testing/fakeTasksPlugin";
-import { matchesTaskQuery } from "./matchTask";
+import { matchesTaskFilter } from "./matchTask";
 import { parseTaskQuery } from "./parseTaskQuery";
 
 const TODAY = "2026-12-05";
@@ -17,13 +17,13 @@ const DONE = { symbol: "x", name: "Done", type: "DONE", nextStatusSymbol: " " };
 const CANCELLED = { symbol: "-", name: "Cancelled", type: "CANCELLED", nextStatusSymbol: " " };
 
 function matches(task: TaskDto, params: Record<string, string | string[]>): boolean {
-	return matchesTaskQuery(task, parseTaskQuery(params, TODAY), {
+	return matchesTaskFilter(task, parseTaskQuery(params, TODAY), {
 		today: TODAY,
 		dependencies: indexDependencies([task]),
 	});
 }
 
-describe("matchesTaskQuery", () => {
+describe("matchesTaskFilter", () => {
 	const todo = toTaskDto(makeTask());
 	const inProgress = toTaskDto(makeTask({ status: IN_PROGRESS }));
 

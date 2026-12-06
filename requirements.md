@@ -76,8 +76,8 @@ src/
   taskId.ts          encodes and decodes task ids
   taskApiError.ts    error carrying HTTP status, error code and optional Retry-After
   taskQuery/         list query: parseTaskQuery, dateRangeParams, matchTask, happensDates,
-                     compareTasks, globalQuery, selectTasks,
-                     pickTaskFields
+                     compareTasks, globalQuery, filterTasks, selectTasks,
+                     pickTaskFields, summarizeTasks
   inputValidation.ts shared zod pieces (dateExpression, booleanFlag) and parseOrThrow → 400
   relativeDate.ts    resolves today, tomorrow, +3d, -1w against a given today
   taskInput.ts       create/update/delete input schemas, shared by REST and MCP
@@ -628,6 +628,23 @@ Decisions made while building it:
 - It uses the same selection code as `listTasks`, with no second filter path.
 - The route is registered before `/tasks/{id}/`, so `summary` is never read as an id. Add a
   test for this, as `statuses` has.
+
+Decisions made while building it:
+
+- `parseTaskQuery.ts` splits the list query into `TaskFilter` (the filters and
+  `respectGlobalQuery`) and `TaskQuery`, which adds `sort`, `fields`, `limit` and `offset`.
+  Both parameter schemas, `taskQueryParamsSchema` and `taskSummaryParamsSchema`, spread one
+  filter shape and share the `hasDate`/`noDate` check. The matcher is renamed
+  `matchesTaskFilter`.
+- `filterTasks` is the one selection path: `selectTasks` sorts and pages its result, and the
+  summary counts it.
+- `overdue` and `dueToday` count open tasks only, as the `overdue` filter does.
+  `isOverdueTask` moved to `taskDto.ts` for both.
+- `folder` is the path up to and including its last `/`, or `/` for a note at the vault root.
+- Ties on count sort by key with `localeCompare`, with `null` last.
+- The summary also answers `truncated` (always `false` over REST), because a `groupBy=path`
+  over a large vault can exceed the MCP budget. `task_summary` then keeps the largest groups
+  that fit.
 
 ## Task 16: Move a task to another note or heading
 

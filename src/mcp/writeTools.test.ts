@@ -8,6 +8,7 @@ import {
 	GET_TASK_TOOL,
 	LIST_STATUSES_TOOL,
 	LIST_TASKS_TOOL,
+	SUMMARIZE_TASKS_TOOL,
 	TOGGLE_TASK_TOOL,
 	UPDATE_TASK_TOOL,
 } from ".";
@@ -18,6 +19,7 @@ describe("registerMcp", () => {
 
 		expect(host.tools.map((tool) => tool.name)).toEqual([
 			LIST_TASKS_TOOL,
+			SUMMARIZE_TASKS_TOOL,
 			GET_TASK_TOOL,
 			LIST_STATUSES_TOOL,
 			CREATE_TASK_TOOL,

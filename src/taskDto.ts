@@ -78,6 +78,11 @@ export function isOpenTask(task: TaskDto): boolean {
 	return !CLOSED_STATUS_TYPES.has(task.status.type);
 }
 
+export function isOverdueTask(task: TaskDto, today: string): boolean {
+	const due = task.dates.due;
+	return due !== null && due < today && isOpenTask(task);
+}
+
 const PRIORITY_BY_TASKS_CODE: Record<string, TaskPriority> = {
 	"0": "highest",
 	"1": "high",

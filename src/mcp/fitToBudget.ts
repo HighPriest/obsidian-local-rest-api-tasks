@@ -1,5 +1,5 @@
 import type { TaskDetailDto } from "../readTasks";
-import type { TaskSelection } from "../taskQuery";
+import type { TaskSelection, TaskSummary } from "../taskQuery";
 import { toToolText } from "./toolParts";
 
 /** About 10k tokens, which MCP clients accept as one tool result. */
@@ -50,6 +50,21 @@ function truncateDetail(detail: TaskDetailDto, keptCount: number): TaskDetailDto
 		blocking: detail.blocking.slice(0, keptCount),
 		truncated: true,
 	};
+}
+
+export function fitSummaryToBudget(
+	summary: TaskSummary,
+	budget = RESULT_CHARACTER_BUDGET,
+): TaskSummary {
+	if (summary.groups.length === 0 || fitsBudget(summary, budget)) return summary;
+	const keptCount = largestFittingCount(0, summary.groups.length - 1, (count) =>
+		fitsBudget(truncateSummary(summary, count), budget),
+	);
+	return truncateSummary(summary, keptCount);
+}
+
+function truncateSummary(summary: TaskSummary, keptCount: number): TaskSummary {
+	return { ...summary, groups: summary.groups.slice(0, keptCount), truncated: true };
 }
 
 function fitsBudget(value: unknown, budget: number): boolean {

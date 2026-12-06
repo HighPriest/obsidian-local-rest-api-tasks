@@ -8,7 +8,13 @@ import { callTool, errorText } from "../testing/mcpTools";
 import { addNote } from "../testing/mockVault";
 import { makeContext } from "../testing/testContext";
 import { RESULT_CHARACTER_BUDGET } from "./fitToBudget";
-import { GET_TASK_TOOL, LIST_STATUSES_TOOL, LIST_TASKS_TOOL, registerReadTools } from "./readTools";
+import {
+	GET_TASK_TOOL,
+	LIST_STATUSES_TOOL,
+	LIST_TASKS_TOOL,
+	registerReadTools,
+	SUMMARIZE_TASKS_TOOL,
+} from "./readTools";
 
 interface TestSetup {
 	host: FakeHost;
@@ -36,11 +42,12 @@ function taskAt(lineNumber: number, overrides: Partial<TasksPluginTask> = {}): T
 }
 
 describe("registerReadTools", () => {
-	test("registers three read-only tools", () => {
+	test("registers four read-only tools", () => {
 		const { host } = setUp();
 
 		expect(host.tools.map((tool) => tool.name)).toEqual([
 			LIST_TASKS_TOOL,
+			SUMMARIZE_TASKS_TOOL,
 			GET_TASK_TOOL,
 			LIST_STATUSES_TOOL,
 		]);
@@ -194,6 +201,47 @@ describe("task_get", () => {
 
 		expect(result.isError).toBe(true);
 		expect(errorText(result)).toBe('No task has the Tasks id "missing".');
+	});
+});
+
+describe("task_summary", () => {
+	test("counts and groups tasks with typed filter arguments", async () => {
+		const { host } = setUp([
+			taskAt(0, { priority: "1" }),
+			taskAt(1),
+			taskAt(2, { priority: "1" }),
+		]);
+
+		const { body } = await callTool(host, SUMMARIZE_TASKS_TOOL, {
+			open: true,
+			groupBy: "priority",
+		});
+
+		expect(body).toMatchObject({
+			total: 3,
+			groups: [
+				{ key: "high", count: 2 },
+				{ key: "none", count: 1 },
+			],
+		});
+	});
+
+	test("cuts the smallest groups to fit the result budget", async () => {
+		const tasks = Array.from({ length: 3000 }, (_, line) =>
+			taskAt(line, {
+				taskLocation: {
+					path: `Notes/${"long folder name ".repeat(3)}${line}.md`,
+					lineNumber: 0,
+					precedingHeader: null,
+				},
+			}),
+		);
+		const { host } = setUp(tasks);
+
+		const { result, body } = await callTool(host, SUMMARIZE_TASKS_TOOL, { groupBy: "path" });
+
+		expect(errorText(result).length).toBeLessThanOrEqual(RESULT_CHARACTER_BUDGET);
+		expect(body).toMatchObject({ total: 3000, truncated: true });
 	});
 });
 

@@ -1,7 +1,7 @@
 import { App } from "obsidian";
 import request from "supertest";
 
-import { registerRoutes, STATUSES_PATH, TASKS_PATH } from "./routes";
+import { registerRoutes, STATUSES_PATH, SUMMARY_PATH, TASKS_PATH } from "./routes";
 import { encodeTaskId } from "./taskId";
 import type { TasksPluginTask } from "./tasksSource";
 import { API_KEY, FakeHost } from "./testing/fakeHost";
@@ -132,6 +132,44 @@ describe("GET /tasks/", () => {
 		const response = await request(host.server).get(TASKS_PATH);
 
 		expect(response.status).toBe(401);
+	});
+});
+
+describe("GET /tasks/summary/", () => {
+	test("counts the filtered tasks and groups them, and is not read as a task id", async () => {
+		const { host } = setUp(
+			[
+				taskAt("Inbox.md", 0, { tags: ["#work"] }),
+				taskAt("Inbox.md", 1, { tags: ["#work", "#home"] }),
+				taskAt("Archive/Old.md", 0, { tags: ["#work"] }),
+			],
+			["Inbox.md", "Archive/Old.md"],
+		);
+
+		const response = await get(host, `${SUMMARY_PATH}?excludePath=Archive%2F&groupBy=tag`);
+
+		expect(response.status).toBe(200);
+		expect(response.body).toEqual({
+			total: 2,
+			open: 2,
+			overdue: 0,
+			dueToday: 0,
+			groups: [
+				{ key: "#work", count: 2 },
+				{ key: "#home", count: 1 },
+			],
+			truncated: false,
+			ignoredGlobalQuery: [],
+		});
+	});
+
+	test("answers 400 for a list-only parameter", async () => {
+		const { host } = setUp();
+
+		const response = await get(host, `${SUMMARY_PATH}?limit=5`);
+
+		expect(response.status).toBe(400);
+		expect(response.body.errorCode).toBe(40030);
 	});
 });
 

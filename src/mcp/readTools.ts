@@ -2,14 +2,15 @@ import type { LocalRestApiPublicApi } from "obsidian-local-rest-api";
 import { z } from "zod";
 
 import type { ExtensionContext } from "../context";
-import { getTask, listStatuses, listTasks } from "../readTasks";
+import { getTask, listStatuses, listTasks, summarizeTaskList } from "../readTasks";
 import { DATE_EXPRESSION_FORMS } from "../inputValidation";
 import { TASK_DATE_FIELDS, TASK_FIELDS, TASK_PRIORITIES } from "../taskDto";
-import { DATE_RANGE_PARAMS, SORT_FIELDS } from "../taskQuery";
-import { fitDetailToBudget, fitSelectionToBudget } from "./fitToBudget";
+import { DATE_RANGE_PARAMS, GROUP_BY_FIELDS, SORT_FIELDS } from "../taskQuery";
+import { fitDetailToBudget, fitSelectionToBudget, fitSummaryToBudget } from "./fitToBudget";
 import { runTool, TASK_ID_DESCRIPTION, taskIdArgument, toQueryParams } from "./toolParts";
 
 export const LIST_TASKS_TOOL = "task_list";
+export const SUMMARIZE_TASKS_TOOL = "task_summary";
 export const GET_TASK_TOOL = "task_get";
 export const LIST_STATUSES_TOOL = "task_status_list";
 
@@ -29,7 +30,7 @@ const dateRangeArguments = Object.fromEntries(
 	]),
 );
 
-const listTasksInputSchema = {
+const taskFilterArguments = {
 	status: z
 		.array(z.string())
 		.optional()
@@ -80,6 +81,10 @@ const listTasksInputSchema = {
 		.boolean()
 		.optional()
 		.describe("Apply the Tasks global query's path exclusions (default true)."),
+};
+
+const listTasksInputSchema = {
+	...taskFilterArguments,
 	sort: z
 		.array(z.string())
 		.optional()
@@ -99,6 +104,17 @@ const listTasksInputSchema = {
 	offset: z.number().int().optional().describe("Tasks to skip (default 0)."),
 };
 
+const summarizeTasksInputSchema = {
+	...taskFilterArguments,
+	groupBy: z
+		.enum(GROUP_BY_FIELDS)
+		.optional()
+		.describe(
+			"Count the tasks per status, priority, path, folder, tag or heading; a task with " +
+				"several tags counts under each.",
+		),
+};
+
 export function registerReadTools(api: LocalRestApiPublicApi, context: ExtensionContext): void {
 	api.addMcpTool({
 		name: LIST_TASKS_TOOL,
@@ -116,6 +132,21 @@ export function registerReadTools(api: LocalRestApiPublicApi, context: Extension
 				const params = toQueryParams({ ...args, limit: args.limit ?? DEFAULT_PAGE_SIZE });
 				return fitSelectionToBudget(await listTasks(context, params));
 			}),
+	});
+
+	api.addMcpTool({
+		name: SUMMARIZE_TASKS_TOOL,
+		title: "Summarize tasks",
+		description:
+			"Count the tasks matching task_list's filters: total, open, overdue and due today, " +
+			"optionally grouped, largest group first. Cheaper than listing tasks to count them; " +
+			"truncated: true means the smallest groups were left out to fit one result.",
+		inputSchema: summarizeTasksInputSchema,
+		annotations: READ_ONLY,
+		callback: (args) =>
+			runTool(async () =>
+				fitSummaryToBudget(await summarizeTaskList(context, toQueryParams(args))),
+			),
 	});
 
 	api.addMcpTool({

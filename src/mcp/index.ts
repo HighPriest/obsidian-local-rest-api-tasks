@@ -4,7 +4,12 @@ import type { ExtensionContext } from "../context";
 import { registerReadTools } from "./readTools";
 import { registerWriteTools } from "./writeTools";
 
-export { GET_TASK_TOOL, LIST_STATUSES_TOOL, LIST_TASKS_TOOL } from "./readTools";
+export {
+	GET_TASK_TOOL,
+	LIST_STATUSES_TOOL,
+	LIST_TASKS_TOOL,
+	SUMMARIZE_TASKS_TOOL,
+} from "./readTools";
 export {
 	CREATE_TASK_TOOL,
 	DELETE_TASK_TOOL,
