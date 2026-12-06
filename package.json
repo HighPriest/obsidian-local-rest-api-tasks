@@ -1,6 +1,6 @@
 {
 	"name": "local-rest-api-tasks",
-	"version": "0.1.0",
+	"version": "1.0.0",
 	"description": "List, create, update, toggle and delete Obsidian Tasks through Obsidian Local REST API and its MCP server.",
 	"main": "main.js",
 	"private": true,
@@ -16,6 +16,10 @@
 	},
 	"author": "HighPriest",
 	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/HighPriest/obsidian-local-rest-api-tasks.git"
+	},
 	"dependencies": {
 		"zod": "3.25.76"
 	},

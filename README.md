@@ -183,7 +183,7 @@ An authenticated `GET /` on the host includes this plugin's state under
 `state["local-rest-api-tasks"]`:
 
 ```json
-{ "version": "0.1.0", "tasksPlugin": "warm", "taskCount": 214 }
+{ "version": "1.0.0", "tasksPlugin": "warm", "taskCount": 214 }
 ```
 
 `tasksPlugin` is `unavailable` (Tasks is not enabled), `cold` (still indexing, so task routes
