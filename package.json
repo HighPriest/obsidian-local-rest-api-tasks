@@ -1,7 +1,7 @@
 {
 	"name": "local-rest-api-tasks",
-	"version": "1.1.0",
-	"description": "List, create, update, toggle and delete Obsidian Tasks through Obsidian Local REST API and its MCP server.",
+	"version": "1.1.1",
+	"description": "List, create, update, toggle and delete tasks from the Tasks plugin through Local REST API and its MCP server.",
 	"main": "main.js",
 	"private": true,
 	"scripts": {
