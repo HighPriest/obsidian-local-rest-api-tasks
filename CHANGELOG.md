@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.2
 
 - The daily note heading setting shows in Obsidian's settings search (declarative settings,
   Obsidian 1.13.0 and later).
