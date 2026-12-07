@@ -837,3 +837,29 @@ may use no punctuation but hyphens, plus signs and parentheses
 
 - The name is "Local REST API + Tasks", in `manifest.json`, README and the plugin's own messages.
   The id `local-rest-api-tasks` stays, so installed copies and settings are untouched.
+
+## Task 24: Obsidian review findings
+
+The Obsidian community review reported one recommendation and five warnings.
+
+- Release assets get GitHub artifact attestations: the workflow attests `main.js`,
+  `manifest.json` and the zip with `actions/attest@v4` before it drafts the release.
+- `parseOrThrow` is generic over the schema's output, so it returns a typed value, not `any`
+  (`@typescript-eslint/no-unsafe-return`).
+- Route handlers return `void` and handle their promise themselves, as Express expects
+  (`no-misused-promises`).
+- The settings tab declares its setting with `getSettingDefinitions()` (Obsidian 1.13.0), so it
+  shows in the settings search. `setControlValue` saves through `parseSettings`, which trims the
+  heading and puts back the default for a blank one, as loading does. `display()` is gone:
+  `minAppVersion` is 1.13.1.
+- `window.setTimeout` replaces `setTimeout`, for popout windows. Jest gets a `window` from
+  `mocks/window.ts`.
+
+Decisions made while building it:
+
+- zod stays at 3.25.76, though the review flags GHSA-mrhx-c7xc-m3w5 (fixed only in zod 4.6.6).
+  Local REST API 5.6.0 wraps an extension's tool fields in its own zod 3 `z.object` and converts
+  them with `zod-to-json-schema`, which reads zod 3 only, and declares zod `^3.25.76` as a peer
+  dependency; zod 4 schemas would reach MCP clients as empty schemas. The advisory names zod 4's
+  `$ZodArray`, which the zod 3 API this plugin imports does not use. Move to zod 4 once the host
+  accepts zod 4 schemas.

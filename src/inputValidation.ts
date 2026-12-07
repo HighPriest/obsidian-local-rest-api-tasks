@@ -21,11 +21,11 @@ export const dateExpression = z.string().superRefine((value, context) => {
 
 export const booleanFlag = z.enum(["true", "false"]).transform((flag) => flag === "true");
 
-export function parseOrThrow<Schema extends z.ZodTypeAny>(
-	schema: Schema,
+export function parseOrThrow<Output>(
+	schema: z.ZodType<Output, z.ZodTypeDef, unknown>,
 	input: unknown,
 	errorCode: TaskErrorCode,
-): z.output<Schema> {
+): Output {
 	const parsed = schema.safeParse(input);
 	if (parsed.success) return parsed.data;
 

@@ -7,6 +7,9 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
+  artifact-metadata: write
 
 jobs:
   release:
@@ -49,6 +52,14 @@ jobs:
           if [ -f styles.css ]; then cp styles.css "dist/$id/"; fi
           (cd dist && zip -r "$id-$VERSION.zip" "$id")
           echo "BUNDLE=dist/$id-$VERSION.zip" >> "$GITHUB_ENV"
+
+      - name: Attest the release assets
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            main.js
+            manifest.json
+            dist/*.zip
 
       - name: Create a draft release
         env:

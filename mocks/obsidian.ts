@@ -132,75 +132,21 @@ export class Plugin {
 	}
 }
 
-export class SettingContainer {
-	settings: Setting[] = [];
-
-	empty(): void {
-		this.settings = [];
-	}
-}
-
 export abstract class PluginSettingTab {
-	containerEl = new SettingContainer();
-
 	constructor(
 		public app: App,
 		public plugin: Plugin,
 	) {}
 
-	abstract display(): void;
-}
-
-export class TextComponent {
-	value = "";
-	placeholder = "";
-	changeHandler: ((value: string) => unknown) | undefined;
-
-	setValue(value: string): this {
-		this.value = value;
-		return this;
+	getSettingDefinitions(): unknown[] {
+		return [];
 	}
 
-	setPlaceholder(placeholder: string): this {
-		this.placeholder = placeholder;
-		return this;
+	getControlValue(_key: string): unknown {
+		return undefined;
 	}
 
-	onChange(handler: (value: string) => unknown): this {
-		this.changeHandler = handler;
-		return this;
-	}
-
-	async type(value: string): Promise<void> {
-		this.value = value;
-		await this.changeHandler?.(value);
-	}
-}
-
-export class Setting {
-	name = "";
-	description = "";
-	text: TextComponent | undefined;
-
-	constructor(container: SettingContainer) {
-		container.settings.push(this);
-	}
-
-	setName(name: string): this {
-		this.name = name;
-		return this;
-	}
-
-	setDesc(description: string): this {
-		this.description = description;
-		return this;
-	}
-
-	addText(build: (text: TextComponent) => unknown): this {
-		this.text = new TextComponent();
-		build(this.text);
-		return this;
-	}
+	setControlValue(_key: string, _value: unknown): void | Promise<void> {}
 }
 
 export class Notice {

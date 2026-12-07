@@ -1,6 +1,6 @@
-import { type App, type Plugin, PluginSettingTab, Setting } from "obsidian";
+import { type App, type Plugin, PluginSettingTab, type SettingDefinitionItem } from "obsidian";
 
-import { DEFAULT_SETTINGS, type ExtensionSettings } from "./settings";
+import { DEFAULT_SETTINGS, type ExtensionSettings, parseSettings } from "./settings";
 
 export interface SettingsOwner extends Plugin {
 	settings: ExtensionSettings;
@@ -15,20 +15,28 @@ export class TasksExtensionSettingTab extends PluginSettingTab {
 		super(app, owner);
 	}
 
-	display(): void {
-		this.containerEl.empty();
-		new Setting(this.containerEl)
-			.setName("Daily note heading")
-			.setDesc("Heading that tasks created in a daily note go under, when none is given.")
-			.addText((text) =>
-				text
-					.setPlaceholder(DEFAULT_SETTINGS.dailyNoteHeading)
-					.setValue(this.owner.settings.dailyNoteHeading)
-					.onChange(async (value) => {
-						this.owner.settings.dailyNoteHeading =
-							value.trim() || DEFAULT_SETTINGS.dailyNoteHeading;
-						await this.owner.saveSettings();
-					}),
-			);
+	getSettingDefinitions(): SettingDefinitionItem[] {
+		return [
+			{
+				name: "Daily note heading",
+				desc: "Heading that tasks created in a daily note go under, when none is given.",
+				control: {
+					type: "text",
+					key: "dailyNoteHeading",
+					placeholder: DEFAULT_SETTINGS.dailyNoteHeading,
+					defaultValue: DEFAULT_SETTINGS.dailyNoteHeading,
+				},
+			},
+		];
+	}
+
+	getControlValue(key: string): unknown {
+		return this.owner.settings[key as keyof ExtensionSettings];
+	}
+
+	/** Trims the value, and a blank value goes back to the default, as loading settings does. */
+	async setControlValue(key: string, value: unknown): Promise<void> {
+		this.owner.settings = parseSettings({ ...this.owner.settings, [key]: value });
+		await this.owner.saveSettings();
 	}
 }

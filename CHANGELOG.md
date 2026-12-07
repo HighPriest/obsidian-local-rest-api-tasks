@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- The daily note heading setting shows in Obsidian's settings search (declarative settings,
+  Obsidian 1.13.0 and later).
+- Release assets carry GitHub artifact attestations. Check one with
+  `gh attestation verify main.js -R HighPriest/obsidian-local-rest-api-tasks`.
+- Fixes from the Obsidian review: typed input parsing, route handlers that return nothing to
+  Express, and `window.setTimeout` for popout windows.
+
 ## 1.1.1
 
 - The plugin is renamed **Local REST API + Tasks**, as the community plugin directory accepts no

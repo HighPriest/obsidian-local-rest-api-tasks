@@ -24,7 +24,7 @@ export async function waitForCachedTasks(
 	const deadline = Date.now() + options.timeoutMs;
 	let cachedTasks = findCachedTasks(tasksSource.tasks(), path, writtenLines);
 	while (cachedTasks.length < writtenLines.length && Date.now() < deadline) {
-		await new Promise((resolve) => setTimeout(resolve, options.intervalMs));
+		await new Promise((resolve) => window.setTimeout(resolve, options.intervalMs));
 		cachedTasks = findCachedTasks(tasksSource.tasks(), path, writtenLines);
 	}
 	return cachedTasks.map(toTaskDto);

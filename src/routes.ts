@@ -55,13 +55,13 @@ function respondWith(
 	produce: (request: Request) => unknown,
 	successStatus = HTTP_OK,
 ): RequestHandler {
-	return async (request, response, next) => {
-		try {
-			const body = await produce(request);
-			response.status(successStatus).json(body);
-		} catch (error) {
-			sendError(error, response, next);
-		}
+	return (request, response, next) => {
+		void Promise.resolve()
+			.then(() => produce(request))
+			.then((body) => {
+				response.status(successStatus).json(body);
+			})
+			.catch((error: unknown) => sendError(error, response, next));
 	};
 }
 

@@ -21,3 +21,4 @@
 - [x] Task 21: A task written under a heading goes before the heading's first subheading
 - [x] Task 22: The live MCP test plan follows the configured status cycle
 - [x] Task 23: A plugin name the community directory accepts
+- [x] Task 24: Obsidian review findings: attestations, typed parsing, route handlers, declarative settings, window timers

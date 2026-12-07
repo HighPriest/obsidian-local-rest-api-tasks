@@ -15,14 +15,6 @@ const MANIFEST: PluginManifest = {
 	author: "",
 };
 
-interface MockText {
-	type(value: string): Promise<void>;
-}
-
-interface MockSettingContainer {
-	settings: { name: string; text?: MockText }[];
-}
-
 interface MockPluginData {
 	savedData: unknown;
 	settingTabs: PluginSettingTab[];
@@ -34,13 +26,6 @@ function mockData(plugin: LocalRestApiTasksPlugin): MockPluginData {
 
 function shownNotices(): string[] {
 	return (Notice as unknown as { shownMessages: string[] }).shownMessages;
-}
-
-function settingText(tab: PluginSettingTab, name: string): MockText {
-	const container = tab.containerEl as unknown as MockSettingContainer;
-	const text = container.settings.find((setting) => setting.name === name)?.text;
-	if (!text) throw new Error(`No text setting named ${name}.`);
-	return text;
 }
 
 function setUp(): { app: App; host: FakeHost; plugin: LocalRestApiTasksPlugin } {
@@ -130,13 +115,27 @@ describe("the plugin's settings", () => {
 		expect(plugin.settings).toEqual({ dailyNoteHeading: "Todo" });
 	});
 
+	test("declares the daily note heading as a searchable text setting", async () => {
+		const { plugin } = setUp();
+		mockData(plugin).savedData = { dailyNoteHeading: "Todo" };
+		await plugin.onload();
+		const [tab] = mockData(plugin).settingTabs;
+
+		expect(tab.getSettingDefinitions()).toEqual([
+			expect.objectContaining({
+				name: "Daily note heading",
+				control: expect.objectContaining({ type: "text", key: "dailyNoteHeading" }),
+			}),
+		]);
+		expect(tab.getControlValue("dailyNoteHeading")).toBe("Todo");
+	});
+
 	test("saves the daily note heading typed into its settings tab", async () => {
 		const { plugin } = setUp();
 		await plugin.onload();
 		const [tab] = mockData(plugin).settingTabs;
 
-		tab.display();
-		await settingText(tab, "Daily note heading").type("  Next actions ");
+		await tab.setControlValue("dailyNoteHeading", "  Next actions ");
 
 		expect(plugin.settings.dailyNoteHeading).toBe("Next actions");
 		expect(mockData(plugin).savedData).toEqual({ dailyNoteHeading: "Next actions" });
@@ -148,8 +147,7 @@ describe("the plugin's settings", () => {
 		await plugin.onload();
 		const [tab] = mockData(plugin).settingTabs;
 
-		tab.display();
-		await settingText(tab, "Daily note heading").type("");
+		await tab.setControlValue("dailyNoteHeading", "");
 
 		expect(plugin.settings.dailyNoteHeading).toBe("Tasks");
 	});
