@@ -1,6 +1,6 @@
 {
 	"name": "local-rest-api-tasks",
-	"version": "1.1.1",
+	"version": "1.1.2",
 	"description": "List, create, update, toggle and delete tasks from the Tasks plugin through Local REST API and its MCP server.",
 	"main": "main.js",
 	"private": true,

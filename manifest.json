@@ -1,7 +1,7 @@
 {
 	"id": "local-rest-api-tasks",
 	"name": "Local REST API + Tasks",
-	"version": "1.1.1",
+	"version": "1.1.2",
 	"minAppVersion": "1.13.1",
 	"description": "List, create, update, toggle and delete tasks from the Tasks plugin through Local REST API and its MCP server.",
 	"author": "HighPriest",
