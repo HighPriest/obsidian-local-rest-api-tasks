@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.1
+
+- The plugin is renamed **Local REST API + Tasks**, as the community plugin directory accepts no
+  colon in a name. The id stays `local-rest-api-tasks`, so an installed copy keeps its settings.
+
 ## 1.1.0
 
 1.1.0 adds a task summary, moving tasks and batches, many more list filters, relative dates and
