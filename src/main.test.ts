@@ -8,7 +8,7 @@ import { FakeHost } from "./testing/fakeHost";
 
 const MANIFEST: PluginManifest = {
 	id: "local-rest-api-tasks",
-	name: "Local REST API: Tasks",
+	name: "Local REST API + Tasks",
 	version: "0.1.0",
 	minAppVersion: "1.13.1",
 	description: "",

@@ -21,6 +21,6 @@ export function registerOpenApi(api: LocalRestApiPublicApi): void {
 	try {
 		api.addOpenApiDescription(TASKS_OPENAPI);
 	} catch (error) {
-		console.warn("Local REST API: Tasks could not publish its OpenAPI description.", error);
+		console.warn("Local REST API + Tasks could not publish its OpenAPI description.", error);
 	}
 }

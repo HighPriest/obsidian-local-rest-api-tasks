@@ -1,4 +1,4 @@
-# Local REST API: Tasks
+# Local REST API + Tasks
 
 An Obsidian plugin that adds
 [Obsidian Tasks](https://github.com/obsidian-tasks-group/obsidian-tasks) to
@@ -27,7 +27,7 @@ If the installed Local REST API is too old, a notice says which version to updat
 
 1. From the latest [release](../../releases), download `local-rest-api-tasks-<version>.zip`.
 2. Extract it into `<vault>/.obsidian/plugins/`. It holds the `local-rest-api-tasks` folder.
-3. In Obsidian, reload plugins and enable **Local REST API: Tasks**.
+3. In Obsidian, reload plugins and enable **Local REST API + Tasks**.
 
 The release also carries `main.js` and `manifest.json` on their own, for installers such as
 BRAT, or to copy into `<vault>/.obsidian/plugins/local-rest-api-tasks/` by hand.

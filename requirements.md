@@ -828,3 +828,12 @@ so recurrence was never tested.
 - Error checks expect the `{ message, errorCode }` text from Task 20, and the daily-note move
   the placement from Task 21.
 - Step 0.3 warns that the notes must be pasted without the plan's code-block indentation.
+
+## Task 23: A plugin name the community directory accepts
+
+The Obsidian community submission form rejected the name "Local REST API: Tasks": a plugin name
+may use no punctuation but hyphens, plus signs and parentheses
+(https://docs.obsidian.md/manifest#name).
+
+- The name is "Local REST API + Tasks", in `manifest.json`, README and the plugin's own messages.
+  The id `local-rest-api-tasks` stays, so installed copies and settings are untouched.
